@@ -1,7 +1,20 @@
 {
-  "scheme": "acme",
+  "scheme": "todaymatters",
   "userInterfaceStyle": "automatic",
   "orientation": "default",
+  "ios": {
+    "bundleIdentifier": "com.todaymatters.mobile",
+    "infoPlist": {
+      "ITSAppUsesNonExemptEncryption": false
+    }
+  },
+  "android": {
+    "package": "com.todaymatters.mobile",
+    "adaptiveIcon": {
+      "foregroundImage": "./assets/adaptive-icon.png",
+      "backgroundColor": "#ffffff"
+    }
+  },
   "web": {
     "output": "static"
   },
@@ -9,10 +22,18 @@
     [
       "expo-router",
       {
-        "origin": "https://n"
+        "origin": false
       }
     ]
   ],
   "name": "mobile",
-  "slug": "mobile"
+  "slug": "mobile",
+  "extra": {
+    "router": {
+      "origin": false
+    },
+    "eas": {
+      "projectId": "4e1c4706-73fc-4230-bc8d-a876941dbf1b"
+    }
+  }
 }

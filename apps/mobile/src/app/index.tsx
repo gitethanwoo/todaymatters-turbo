@@ -1,95 +1,93 @@
-import { Link } from "expo-router";
-import React from "react";
-import { Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useEffect, useState } from 'react';
+import { InteractionManager } from 'react-native';
+import { useRouter, useRootNavigationState } from 'expo-router';
+import { SignInTemplate } from '@/components/templates';
+import { performOAuth } from '@/lib/supabase';
+import { useAuthStore } from '@/stores';
 
-export default function Page() {
+type OAuthProvider = 'apple' | 'google';
+
+export default function SignInScreen() {
+  const router = useRouter();
+  const navigationState = useRootNavigationState();
+  const isNavigationReady = navigationState?.key != null && navigationState?.routes?.length > 0;
+  const signIn = useAuthStore((state) => state.signIn);
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const isLoading = useAuthStore((state) => state.isLoading);
+
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [isPasswordHidden, setIsPasswordHidden] = useState(true);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!isNavigationReady) {
+      return;
+    }
+    if (isAuthenticated) {
+      InteractionManager.runAfterInteractions(() => {
+        router.replace('/permissions');
+      });
+    }
+  }, [isAuthenticated, isNavigationReady, router]);
+
+  const handleEmailPasswordSignIn = async () => {
+    if (!email || !password) {
+      setAuthError('Please enter your email and password.');
+      return;
+    }
+
+    setAuthError(null);
+    setIsSubmitting(true);
+    try {
+      const { session, user } = await signIn(email.trim(), password);
+
+      // If Supabase requires email confirmation, session may be null
+      if (!session?.user) {
+        const targetEmail = user?.email || email.trim();
+        router.replace({ pathname: '/confirm-email', params: { email: targetEmail } });
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unable to sign in right now.';
+      const lower = message.toLowerCase();
+      if (lower.includes('confirm') || lower.includes('verification')) {
+        router.replace({ pathname: '/confirm-email', params: { email: email.trim() } });
+      } else {
+        setAuthError(message);
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleOAuthSignIn = async (provider: OAuthProvider) => {
+    setAuthError(null);
+    setIsSubmitting(true);
+    try {
+      await performOAuth(provider);
+    } catch (error) {
+      setAuthError(error instanceof Error ? error.message : 'Unable to continue with that provider right now.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   return (
-    <View className="flex flex-1">
-      <Header />
-      <Content />
-      <Footer />
-    </View>
-  );
-}
-
-function Content() {
-  return (
-    <View className="flex-1">
-      <View className="py-12 md:py-24 lg:py-32 xl:py-48">
-        <View className="px-4 md:px-6">
-          <View className="flex flex-col items-center gap-4 text-center">
-            <Text
-              role="heading"
-              className="text-3xl text-center native:text-5xl font-bold tracking-tighter sm:text-4xl md:text-5xl lg:text-6xl"
-            >
-              Welcome to Project ACME
-            </Text>
-            <Text className="mx-auto max-w-[700px] text-lg text-center text-gray-500 md:text-xl dark:text-gray-400">
-              Discover and collaborate on acme. Explore our services now.
-            </Text>
-
-            <View className="gap-4">
-              <Link
-                suppressHighlighting
-                className="flex h-9 items-center justify-center overflow-hidden rounded-md bg-gray-900 px-4 py-2 text-sm font-medium text-gray-50 web:shadow ios:shadow transition-colors hover:bg-gray-900/90 active:bg-gray-400/90 web:focus-visible:outline-none web:focus-visible:ring-1 focus-visible:ring-gray-950 disabled:pointer-events-none disabled:opacity-50 dark:bg-gray-50 dark:text-gray-900 dark:hover:bg-gray-50/90 dark:focus-visible:ring-gray-300"
-                href="/"
-              >
-                Explore
-              </Link>
-            </View>
-          </View>
-        </View>
-      </View>
-    </View>
-  );
-}
-
-function Header() {
-  const { top } = useSafeAreaInsets();
-  return (
-    <View style={{ paddingTop: top }}>
-      <View className="px-4 lg:px-6 h-14 flex items-center flex-row justify-between ">
-        <Link className="font-bold flex-1 items-center justify-center" href="/">
-          ACME
-        </Link>
-        <View className="flex flex-row gap-4 sm:gap-6">
-          <Link
-            className="text-md font-medium hover:underline web:underline-offset-4"
-            href="/"
-          >
-            About
-          </Link>
-          <Link
-            className="text-md font-medium hover:underline web:underline-offset-4"
-            href="/"
-          >
-            Product
-          </Link>
-          <Link
-            className="text-md font-medium hover:underline web:underline-offset-4"
-            href="/"
-          >
-            Pricing
-          </Link>
-        </View>
-      </View>
-    </View>
-  );
-}
-
-function Footer() {
-  const { bottom } = useSafeAreaInsets();
-  return (
-    <View
-      className="flex shrink-0 bg-gray-100 native:hidden"
-      style={{ paddingBottom: bottom }}
-    >
-      <View className="py-6 flex-1 items-start px-4 md:px-6 ">
-        <Text className={"text-center text-gray-700"}>
-          © {new Date().getFullYear()} Me
-        </Text>
-      </View>
-    </View>
+    <SignInTemplate
+      email={email}
+      password={password}
+      isPasswordHidden={isPasswordHidden}
+      isSubmitting={isSubmitting || isLoading}
+      showLoadingOverlay={isLoading}
+      authError={authError}
+      onEmailChange={setEmail}
+      onPasswordChange={setPassword}
+      onTogglePasswordVisibility={() => setIsPasswordHidden((prev) => !prev)}
+      onSubmit={handleEmailPasswordSignIn}
+      onApplePress={() => handleOAuthSignIn('apple')}
+      onGooglePress={() => handleOAuthSignIn('google')}
+      onNavigateToSignUp={() => router.push('/signup')}
+    />
   );
 }
