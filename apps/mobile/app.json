@@ -4,10 +4,12 @@
   "orientation": "default",
   "ios": {
     "bundleIdentifier": "com.todaymatters.mobile",
+    "appleTeamId": "NSJPQ3TSBT",
     "supportsTablet": true,
     "infoPlist": {
       "ITSAppUsesNonExemptEncryption": false,
       "NSMicrophoneUsageDescription": "TodayMatters uses your microphone to have voice conversations with your AI coach.",
+      "NSFamilyControlsUsageDescription": "TodayMatters uses Screen Time data to help you understand how you spend your time.",
       "UIBackgroundModes": ["audio"]
     }
   },
@@ -31,6 +33,21 @@
     "output": "static"
   },
   "plugins": [
+    [
+      "expo-build-properties",
+      {
+        "ios": {
+          "deploymentTarget": "15.1"
+        }
+      }
+    ],
+    [
+      "react-native-device-activity",
+      {
+        "appleTeamId": "NSJPQ3TSBT",
+        "appGroup": "group.com.todaymatters.mobile"
+      }
+    ],
     [
       "expo-router",
       {

@@ -246,6 +246,8 @@ PODS:
     - ExpoModulesCore
   - ExpoWebBrowser (15.0.9):
     - ExpoModulesCore
+  - ExtensionStorage (1.0.0):
+    - ExpoModulesCore
   - EXUpdatesInterface (2.0.0):
     - ExpoModulesCore
   - FBLazyVector (0.81.4)
@@ -1979,6 +1981,8 @@ PODS:
     - React-utils (= 0.81.4)
     - ReactNativeDependencies
   - ReactNativeDependencies (0.81.4)
+  - ReactNativeDeviceActivity (0.5.0):
+    - ExpoModulesCore
   - RNCAsyncStorage (2.2.0):
     - hermes-engine
     - RCTRequired
@@ -2306,6 +2310,7 @@ DEPENDENCIES:
   - "ExpoModulesCore (from `../../../node_modules/.pnpm/expo-modules-core@3.0.25_react-native@0.81.4_@babel+core@7.28.5_@types+react@19.1.17_react@19.1.0__react@19.1.0/node_modules/expo-modules-core`)"
   - "ExpoSplashScreen (from `../../../node_modules/.pnpm/expo-splash-screen@31.0.10_expo@54.0.23_@babel+core@7.28.5_@expo+metro-runtime@6.1.2_expo-rou_l4lvcpuwx52ucdeiqdsz3b3ari/node_modules/expo-splash-screen/ios`)"
   - "ExpoWebBrowser (from `../../../node_modules/.pnpm/expo-web-browser@15.0.9_expo@54.0.23_@babel+core@7.28.5_@expo+metro-runtime@6.1.2_expo-router_k5vknylgldgseao4yrig33fa4a/node_modules/expo-web-browser/ios`)"
+  - "ExtensionStorage (from `../../../node_modules/.pnpm/@kingstinct+expo-apple-targets@0.1.19/node_modules/@kingstinct/expo-apple-targets/ios`)"
   - "EXUpdatesInterface (from `../../../node_modules/.pnpm/expo-updates-interface@2.0.0_expo@54.0.23_@babel+core@7.28.5_@expo+metro-runtime@6.1.2_expo-r_m52glk5jfrik34tatuaerwtnjm/node_modules/expo-updates-interface/ios`)"
   - "FBLazyVector (from `../../../node_modules/.pnpm/react-native@0.81.4_@babel+core@7.28.5_@types+react@19.1.17_react@19.1.0/node_modules/react-native/Libraries/FBLazyVector`)"
   - "hermes-engine (from `../../../node_modules/.pnpm/react-native@0.81.4_@babel+core@7.28.5_@types+react@19.1.17_react@19.1.0/node_modules/react-native/sdks/hermes-engine/hermes-engine.podspec`)"
@@ -2378,6 +2383,7 @@ DEPENDENCIES:
   - ReactCodegen (from `build/generated/ios`)
   - "ReactCommon/turbomodule/core (from `../../../node_modules/.pnpm/react-native@0.81.4_@babel+core@7.28.5_@types+react@19.1.17_react@19.1.0/node_modules/react-native/ReactCommon`)"
   - "ReactNativeDependencies (from `../../../node_modules/.pnpm/react-native@0.81.4_@babel+core@7.28.5_@types+react@19.1.17_react@19.1.0/node_modules/react-native/third-party-podspecs/ReactNativeDependencies.podspec`)"
+  - "ReactNativeDeviceActivity (from `../../../node_modules/.pnpm/react-native-device-activity@0.5.0_expo@54.0.23_@babel+core@7.28.5_@expo+metro-runtime@6.1.2__b647g67qhf5q4fsbwks4dioqme/node_modules/react-native-device-activity/ios`)"
   - "RNCAsyncStorage (from `../../../node_modules/.pnpm/@react-native-async-storage+async-storage@2.2.0_react-native@0.81.4_@babel+core@7.28.5_@types_fgi4ssinuzsxlrp6cciashkc5i/node_modules/@react-native-async-storage/async-storage`)"
   - "RNDateTimePicker (from `../../../node_modules/.pnpm/@react-native-community+datetimepicker@8.5.1_expo@54.0.23_@babel+core@7.28.5_@expo+metro-runt_ayldyxhpl5ciopng54jr62o6ca/node_modules/@react-native-community/datetimepicker`)"
   - "RNGestureHandler (from `../../../node_modules/.pnpm/react-native-gesture-handler@2.28.0_react-native@0.81.4_@babel+core@7.28.5_@types+react@19.1._prkmbkv2fyyyptonqid3wt7ooi/node_modules/react-native-gesture-handler`)"
@@ -2432,6 +2438,8 @@ EXTERNAL SOURCES:
     :path: "../../../node_modules/.pnpm/expo-splash-screen@31.0.10_expo@54.0.23_@babel+core@7.28.5_@expo+metro-runtime@6.1.2_expo-rou_l4lvcpuwx52ucdeiqdsz3b3ari/node_modules/expo-splash-screen/ios"
   ExpoWebBrowser:
     :path: "../../../node_modules/.pnpm/expo-web-browser@15.0.9_expo@54.0.23_@babel+core@7.28.5_@expo+metro-runtime@6.1.2_expo-router_k5vknylgldgseao4yrig33fa4a/node_modules/expo-web-browser/ios"
+  ExtensionStorage:
+    :path: "../../../node_modules/.pnpm/@kingstinct+expo-apple-targets@0.1.19/node_modules/@kingstinct/expo-apple-targets/ios"
   EXUpdatesInterface:
     :path: "../../../node_modules/.pnpm/expo-updates-interface@2.0.0_expo@54.0.23_@babel+core@7.28.5_@expo+metro-runtime@6.1.2_expo-r_m52glk5jfrik34tatuaerwtnjm/node_modules/expo-updates-interface/ios"
   FBLazyVector:
@@ -2575,6 +2583,8 @@ EXTERNAL SOURCES:
     :path: "../../../node_modules/.pnpm/react-native@0.81.4_@babel+core@7.28.5_@types+react@19.1.17_react@19.1.0/node_modules/react-native/ReactCommon"
   ReactNativeDependencies:
     :podspec: "../../../node_modules/.pnpm/react-native@0.81.4_@babel+core@7.28.5_@types+react@19.1.17_react@19.1.0/node_modules/react-native/third-party-podspecs/ReactNativeDependencies.podspec"
+  ReactNativeDeviceActivity:
+    :path: "../../../node_modules/.pnpm/react-native-device-activity@0.5.0_expo@54.0.23_@babel+core@7.28.5_@expo+metro-runtime@6.1.2__b647g67qhf5q4fsbwks4dioqme/node_modules/react-native-device-activity/ios"
   RNCAsyncStorage:
     :path: "../../../node_modules/.pnpm/@react-native-async-storage+async-storage@2.2.0_react-native@0.81.4_@babel+core@7.28.5_@types_fgi4ssinuzsxlrp6cciashkc5i/node_modules/@react-native-async-storage/async-storage"
   RNDateTimePicker:
@@ -2613,6 +2623,7 @@ SPEC CHECKSUMS:
   ExpoModulesCore: aa1a8e103d41de84baa5d7c6b98314e2230f1eef
   ExpoSplashScreen: cbb839de72110dea1851dd3e85080b7923af2540
   ExpoWebBrowser: b973e1351fdcf5fec0c400997b1851f5a8219ec3
+  ExtensionStorage: 5796de20bf181317c376d693fedb64c6781a33ba
   EXUpdatesInterface: 5adf50cb41e079c861da6d9b4b954c3db9a50734
   FBLazyVector: 9e0cd874afd81d9a4d36679daca991b58b260d42
   hermes-engine: 35c763d57c9832d0eef764316ca1c4d043581394
@@ -2684,6 +2695,7 @@ SPEC CHECKSUMS:
   ReactCodegen: 247ade899a5277d2c36afb0b81f0fa4bd878eed4
   ReactCommon: 149b6c05126f2e99f2ed0d3c63539369546f8cae
   ReactNativeDependencies: ed6d1e64802b150399f04f1d5728ec16b437251e
+  ReactNativeDeviceActivity: 67dfab8029d54faba7bf9443df98b940aeae5041
   RNCAsyncStorage: 3a4f5e2777dae1688b781a487923a08569e27fe4
   RNDateTimePicker: 19ffa303c4524ec0a2dfdee2658198451c16b7f1
   RNGestureHandler: 2914750df066d89bf9d8f48a10ad5f0051108ac3

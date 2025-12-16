@@ -11,6 +11,7 @@ import {
   MoonStar,
   Play,
   Settings,
+  Smartphone,
   Target,
 } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
@@ -67,6 +68,12 @@ export default function ProfileScreen() {
       label: 'Ideal Day',
       icon: Calendar,
       onPress: () => router.push('/settings/ideal-day'),
+    },
+    {
+      id: 'screen-time',
+      label: 'Screen Time',
+      icon: Smartphone,
+      onPress: () => router.push('/screen-time'),
     },
   ];
 
