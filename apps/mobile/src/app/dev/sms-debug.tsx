@@ -18,7 +18,7 @@ import {
 } from '@/lib/android/sms-service';
 import { useAuthStore } from '@/stores';
 import { supabase } from '@/lib/supabase/client';
-import { startReadSMS } from '@maniac-tech/react-native-expo-read-sms';
+import { NativeModules } from 'react-native';
 
 interface DebugLog {
   event_type: string;
@@ -46,8 +46,8 @@ export default function SMSDebugScreen() {
     const status = await getDetailedSMSPermissionStatus();
     setDetailedStatus(status);
 
-    // Check native module
-    const moduleExists = typeof startReadSMS === 'function';
+    // Check native module directly
+    const moduleExists = !!NativeModules.RNExpoReadSms;
     setNativeModuleAvailable(moduleExists);
 
     // Fetch recent logs

@@ -508,7 +508,7 @@ export async function fetchLocationSamplesForHour(
   try {
     const { data, error } = await tmSchema()
       .from("location_samples")
-      .select("recorded_at, latitude, longitude")
+      .select("recorded_at, latitude, longitude, accuracy_m, speed_mps, activity_type, activity_confidence, is_moving")
       .eq("user_id", userId)
       .gte("recorded_at", hourStart.toISOString())
       .lt("recorded_at", hourEnd.toISOString())
@@ -525,10 +525,20 @@ export async function fetchLocationSamplesForHour(
         recorded_at: string;
         latitude: number | null;
         longitude: number | null;
+        accuracy_m: number | null;
+        speed_mps: number | null;
+        activity_type: string | null;
+        activity_confidence: number | null;
+        is_moving: boolean | null;
       }) => ({
         recorded_at: row.recorded_at,
         latitude: row.latitude ?? null,
         longitude: row.longitude ?? null,
+        accuracy_m: row.accuracy_m ?? null,
+        speed_mps: row.speed_mps ?? null,
+        activity_type: row.activity_type ?? null,
+        activity_confidence: row.activity_confidence ?? null,
+        is_moving: row.is_moving ?? null,
       }),
     );
   } catch (error) {

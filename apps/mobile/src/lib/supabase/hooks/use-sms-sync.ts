@@ -48,6 +48,7 @@ async function logDebugEvent(
 export function useSMSSync() {
   const userId = useAuthStore((s) => s.user?.id);
   const listenerStartedRef = useRef(false);
+  const cleanupRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     if (Platform.OS !== 'android' || !userId) return;
@@ -82,7 +83,7 @@ export function useSMSSync() {
       listenerStartedRef.current = true;
 
       try {
-        startSMSListener(
+        const cleanup = startSMSListener(
           async (phoneNumber, body) => {
             console.log('[SMS Sync] New SMS received from:', phoneNumber);
 
@@ -102,6 +103,7 @@ export function useSMSSync() {
           async (error) => {
             console.error('[SMS Sync] SMS listener error:', error);
             listenerStartedRef.current = false;
+            cleanupRef.current = null;
 
             await logDebugEvent(userId!, 'error', 'SMS listener error', {
               error: error?.toString(),
@@ -109,6 +111,10 @@ export function useSMSSync() {
             });
           }
         );
+
+        if (cleanup) {
+          cleanupRef.current = cleanup;
+        }
 
         console.log('[SMS Sync] SMS listener started successfully');
 
@@ -152,8 +158,15 @@ export function useSMSSync() {
       }
     }
 
-    const sub = AppState.addEventListener('change', handleAppState);
-    return () => sub.remove();
+    const appStateSub = AppState.addEventListener('change', handleAppState);
+
+    return () => {
+      appStateSub.remove();
+      if (cleanupRef.current) {
+        cleanupRef.current();
+        cleanupRef.current = null;
+      }
+    };
   }, [userId]);
 }
 

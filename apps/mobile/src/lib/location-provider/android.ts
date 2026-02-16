@@ -158,17 +158,22 @@ async function ensureTransistorReadyAsync(
   try {
     const config: any = {
       reset: false,
-      desiredAccuracy: BG.DesiredAccuracy?.Medium ?? 10,
-      distanceFilter: 50,
-      stopOnTerminate: false,
-      startOnBoot: true,
-      foregroundService: true,
-      preventSuspend: true,
-      debug: true,
-      notification: {
-        title: "TodayMatters is tracking your day",
-        text: "Used to build an hour-by-hour view of your day for schedule comparison.",
-        color: "#2563EB",
+      geolocation: {
+        desiredAccuracy: BG.DesiredAccuracy?.Medium ?? 10,
+        distanceFilter: 50,
+        stopTimeout: 5,
+      },
+      app: {
+        stopOnTerminate: false,
+        startOnBoot: true,
+        notification: {
+          title: "TodayMatters is tracking your day",
+          text: "Used to build an hour-by-hour view of your day for schedule comparison.",
+          color: "#2563EB",
+        },
+      },
+      logger: {
+        debug: true,
       },
     };
     
@@ -292,7 +297,7 @@ export async function startAndroidBackgroundLocationWithProviderAsync(): Promise
     if (!transistorLocationSubscription) {
       console.log("📍 [transistor] Setting up onLocation listener...");
       transistorLocationSubscription = BG.onLocation((location: Location) => {
-        console.log("📍 [transistor] 🔥 onLocation fired!", JSON.stringify({ lat: location?.coords?.latitude, lng: location?.coords?.longitude, ts: location?.timestamp }));
+        console.log("📍 [transistor] 🔥 onLocation fired!", JSON.stringify({ lat: location?.coords?.latitude, lng: location?.coords?.longitude, ts: location?.timestamp, activity: location?.activity, is_moving: location?.is_moving }));
         const userId = useAuthStore.getState().user?.id ?? null;
         if (!userId) { console.warn("📍 [transistor] No userId, skipping"); return; }
         const sample = toSample(location, { collected_via: "transistor_event" });
