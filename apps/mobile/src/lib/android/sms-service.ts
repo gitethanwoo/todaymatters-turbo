@@ -1,9 +1,5 @@
-import {
-  startReadSMS,
-  checkIfHasSMSPermission,
-  requestReadSMSPermission,
-} from "@maniac-tech/react-native-expo-read-sms";
-import { Platform, Linking, Alert } from "react-native";
+import { startReadSMS } from "@maniac-tech/react-native-expo-read-sms";
+import { Platform, Linking, Alert, PermissionsAndroid } from "react-native";
 
 /**
  * Open Android Settings for TodayMatters app
@@ -17,15 +13,16 @@ export function openAndroidSettings() {
 
 /**
  * Request SMS permissions (READ_SMS + RECEIVE_SMS)
- * 
- * Due to Expo dev build limitations, this shows an alert directing users to Settings
- * instead of using the broken PermissionsAndroid.request() which hangs.
- * 
+ *
+ * Uses standard PermissionsAndroid.requestMultiple() — the same pattern that
+ * works reliably for call-log permissions. Falls back to directing the user
+ * to Settings if the native prompt is denied or unavailable.
+ *
  * @returns Promise<boolean> - true if permissions granted
  */
 export async function requestSMSPermissions(): Promise<boolean> {
   console.log('🟢 [SMS Service] requestSMSPermissions called');
-  
+
   if (Platform.OS !== 'android') {
     console.log('🔴 [SMS Service] Not Android, returning false');
     return false;
@@ -33,21 +30,42 @@ export async function requestSMSPermissions(): Promise<boolean> {
 
   try {
     // First check if we already have permissions
-    const hasPermission = await checkIfHasSMSPermission();
-    console.log('🟢 [SMS Service] Current permission status:', hasPermission);
-    
-    if (hasPermission.hasReadSmsPermission && hasPermission.hasReceiveSmsPermission) {
+    const alreadyGranted = await checkSMSPermissions();
+    console.log('🟢 [SMS Service] Current permission status:', alreadyGranted);
+
+    if (alreadyGranted) {
       console.log('✅ [SMS Service] Permissions already granted');
       return true;
     }
 
-    // First attempt native runtime permission prompt
-    console.log('🔧 [SMS Service] Requesting native SMS runtime permission...');
-    const grantedByPrompt = await requestReadSMSPermission();
+    // Request via standard Android runtime permission prompt.
+    // On Android 13+ sideloaded (dev) builds, SMS is a "restricted setting" and
+    // requestMultiple() can hang indefinitely. A 5-second timeout ensures we
+    // always fall through to the Settings redirect if the native dialog is blocked.
+    console.log('🔧 [SMS Service] Requesting SMS permissions via PermissionsAndroid...');
+    try {
+      const granted = await Promise.race([
+        PermissionsAndroid.requestMultiple([
+          PermissionsAndroid.PERMISSIONS.READ_SMS,
+          PermissionsAndroid.PERMISSIONS.RECEIVE_SMS,
+        ]),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 5_000)),
+      ]);
 
-    if (grantedByPrompt) {
-      console.log('✅ [SMS Service] SMS permission granted via native prompt');
-      return true;
+      if (granted !== null) {
+        const allGranted =
+          granted['android.permission.READ_SMS'] === PermissionsAndroid.RESULTS.GRANTED &&
+          granted['android.permission.RECEIVE_SMS'] === PermissionsAndroid.RESULTS.GRANTED;
+
+        if (allGranted) {
+          console.log('✅ [SMS Service] SMS permissions granted via native prompt');
+          return true;
+        }
+      } else {
+        console.log('⏱️ [SMS Service] Native prompt timed out (restricted setting on sideloaded build?)');
+      }
+    } catch (e) {
+      console.warn('⚠️ [SMS Service] PermissionsAndroid.requestMultiple failed:', e);
     }
 
     // Fallback path: direct user to Settings
@@ -70,7 +88,6 @@ export async function requestSMSPermissions(): Promise<boolean> {
             onPress: () => {
               console.log('🔧 [SMS Service] Opening Settings...');
               openAndroidSettings();
-              // User will grant manually; caller should re-check on return.
               resolve(false);
             },
           },
@@ -88,8 +105,20 @@ export async function requestSMSPermissions(): Promise<boolean> {
  * @returns Promise<boolean> - true if both READ_SMS and RECEIVE_SMS are granted
  */
 export async function checkSMSPermissions(): Promise<boolean> {
-  const { hasReadSmsPermission, hasReceiveSmsPermission } = await checkIfHasSMSPermission();
-  return hasReadSmsPermission && hasReceiveSmsPermission;
+  if (Platform.OS !== 'android') return false;
+
+  try {
+    const readSms = await PermissionsAndroid.check(
+      PermissionsAndroid.PERMISSIONS.READ_SMS,
+    );
+    const receiveSms = await PermissionsAndroid.check(
+      PermissionsAndroid.PERMISSIONS.RECEIVE_SMS,
+    );
+    return readSms && receiveSms;
+  } catch (error) {
+    console.error('🔴 [SMS Service] Error checking permissions:', error);
+    return false;
+  }
 }
 
 /**

@@ -11,6 +11,8 @@
 import withIosInsights from './plugins/with-ios-insights';
 import withAndroidInsights from './plugins/with-android-insights';
 import withTransistorLicense from './plugins/with-transistor-license';
+import withSmsPermissions from './plugins/with-sms-permissions';
+import withAndroidCallLog from './plugins/with-android-call-log';
 import path from 'node:path';
 import dotenv from 'dotenv';
 
@@ -109,10 +111,10 @@ export default {
     orientation: 'default',
     name: 'mobile',
     slug: 'mobile',
-    version: '1.0.14',
+    version: '1.0.18',
     ios: {
       bundleIdentifier: 'com.todaymatters.mobile',
-      buildNumber: '22',
+      buildNumber: '26',
       supportsTablet: true,
       infoPlist: {
         ITSAppUsesNonExemptEncryption: false,
@@ -131,7 +133,7 @@ export default {
     },
     android: {
       package: 'com.todaymatters.mobile',
-      versionCode: 19,
+      versionCode: 20,
       softwareKeyboardLayoutMode: 'resize',
       permissions: [
         'android.permission.RECORD_AUDIO',
@@ -224,6 +226,8 @@ export default {
       withTransistorLicense,
       withIosInsights,
       withAndroidInsights,
+      withSmsPermissions,
+      withAndroidCallLog,
     ],
     extra: {
       // Preserve existing extra config
@@ -244,7 +248,7 @@ export default {
       checkAutomatically: 'ON_LOAD',
       fallbackToCacheTimeout: 0,
     },
-    runtimeVersion: '1.0.14',
+    runtimeVersion: '1.0.17',
   },
 };
 

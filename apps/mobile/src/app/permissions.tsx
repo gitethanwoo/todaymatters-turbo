@@ -284,7 +284,7 @@ export default function PermissionsScreen() {
   const ensureAndroidSMSPermissionIfNeeded =
     useCallback(async (): Promise<boolean> => {
       console.log('🔵 [Permissions] ensureAndroidSMSPermissionIfNeeded called');
-      
+
       if (Platform.OS !== "android") {
         console.log('🔵 [Permissions] Not Android, returning true');
         return true;
@@ -294,30 +294,9 @@ export default function PermissionsScreen() {
         console.log('🔵 [Permissions] Calling requestSMSPermissions()...');
         const granted = await requestSMSPermissions();
         console.log('🔵 [Permissions] requestSMSPermissions() returned:', granted);
-        
-        if (granted) {
-          console.log("✅ [Permissions] SMS permissions granted!");
-          return true;
-        }
-
-        console.log('🔵 [Permissions] Permissions not granted, showing alert');
-        Alert.alert(
-          "SMS permission needed",
-          "To automatically track events from incoming text messages, please allow SMS access.",
-          [
-            { text: "Cancel", style: "cancel" },
-            {
-              text: "Open Settings",
-              onPress: () => {
-                void Linking.openSettings();
-              },
-            },
-          ],
-        );
-        return false;
+        return granted;
       } catch (error) {
         console.error('🔴 [Permissions] ensureAndroidSMSPermissionIfNeeded failed:', error);
-        // Return false to indicate failure, but don't crash
         return false;
       }
     }, []);
@@ -587,64 +566,62 @@ export default function PermissionsScreen() {
 
   const handleContinue = () => {
     void (async () => {
+      // Timeout helper: prevents any single permission check from hanging navigation.
+      const withTimeout = <T,>(
+        promise: Promise<T>,
+        ms: number,
+        fallback: T,
+      ): Promise<T> =>
+        Promise.race([
+          promise,
+          new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms)),
+        ]);
+
       try {
-        // If user kept Location enabled, make sure we actually have system permissions before proceeding.
+        // Re-verify permissions that the user left enabled.
+        // Each check has a 10-second timeout so navigation can never hang.
+
         if (permissions.location) {
           try {
-            const ok = await ensureLocationPermissionIfNeeded();
-            if (!ok) {
-              // Keep the UI consistent: flip off the toggle if we couldn't obtain permission.
-              togglePermission("location");
-              // Don't block continue - user can proceed without location
-            }
+            const ok = await withTimeout(ensureLocationPermissionIfNeeded(), 10_000, false);
+            if (!ok) togglePermission("location");
           } catch (e) {
             if (__DEV__) console.warn("[Permissions] Location check on continue failed:", e);
             togglePermission("location");
-            // Don't block continue - user can proceed without location
           }
         }
 
         if (permissions.notifications && Platform.OS === "android") {
           try {
-            const ok = await ensureAndroidNotificationsPermissionIfNeeded();
+            const ok = await withTimeout(ensureAndroidNotificationsPermissionIfNeeded(), 10_000, false);
             if (!ok) {
               togglePermission("notifications");
-              // Don't block continue - user can proceed without notifications
             } else {
               await refreshNotificationStatus();
             }
           } catch (e) {
             if (__DEV__) console.warn("[Permissions] Notifications check on continue failed:", e);
             togglePermission("notifications");
-            // Don't block continue
           }
         }
 
         if (Platform.OS === "android" && permissions.appUsage) {
           try {
-            const ok = await ensureAndroidUsageAccessIfNeeded();
-            if (!ok) {
-              togglePermission("appUsage");
-              // Don't block continue - user can proceed without app usage
-            }
+            const ok = await withTimeout(ensureAndroidUsageAccessIfNeeded(), 10_000, false);
+            if (!ok) togglePermission("appUsage");
           } catch (e) {
             if (__DEV__) console.warn("[Permissions] App usage check on continue failed:", e);
             togglePermission("appUsage");
-            // Don't block continue
           }
         }
 
         if (Platform.OS === "android" && permissions.sms) {
           try {
-            const ok = await ensureAndroidSMSPermissionIfNeeded();
-            if (!ok) {
-              togglePermission("sms");
-              // Don't block continue - user can proceed without SMS
-            }
+            const ok = await withTimeout(ensureAndroidSMSPermissionIfNeeded(), 10_000, false);
+            if (!ok) togglePermission("sms");
           } catch (e) {
             if (__DEV__) console.warn("[Permissions] SMS check on continue failed:", e);
             togglePermission("sms");
-            // Don't block continue
           }
         }
 
@@ -652,13 +629,11 @@ export default function PermissionsScreen() {
           await savePermissions(permissions);
         } catch (e) {
           if (__DEV__) console.warn("[Permissions] Failed to save permissions:", e);
-          // Continue anyway - permissions are saved locally
         }
 
         router.replace("/connect-google-services");
       } catch (e) {
         if (__DEV__) console.error("[Permissions] handleContinue failed:", e);
-        // Still navigate to avoid user being stuck
         router.replace("/connect-google-services");
       }
     })();

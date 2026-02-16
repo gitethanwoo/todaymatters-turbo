@@ -33,7 +33,7 @@
       "developmentClient": true,
       "distribution": "internal",
       "env": {
-        "ENABLE_FAMILY_CONTROLS": "1"
+        "ENABLE_FAMILY_CONTROLS": "0"
       },
       "ios": {
         "simulator": false
@@ -42,14 +42,14 @@
     "preview": {
       "distribution": "internal",
       "env": {
-        "ENABLE_FAMILY_CONTROLS": "1"
+        "ENABLE_FAMILY_CONTROLS": "0"
       },
       "channel": "preview"
     },
     "production": {
       "channel": "production",
       "env": {
-        "ENABLE_FAMILY_CONTROLS": "1"
+        "ENABLE_FAMILY_CONTROLS": "0"
       },
       "android": {
         "buildType": "app-bundle"

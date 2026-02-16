@@ -20,12 +20,24 @@ const withIosInsights = (config) => {
   const familyControlsEnabled =
     process.env.ENABLE_FAMILY_CONTROLS === '1' ||
     process.env.ENABLE_FAMILY_CONTROLS === 'true';
+  const easProfile = process.env.EAS_BUILD_PROFILE;
+  // Distribution-signed builds (including Ad Hoc/internal preview) should request
+  // the distribution entitlement key. Development-only entitlement is for
+  // development-signed builds.
+  const shouldUseDistributionFamilyControls =
+    easProfile === 'preview' ||
+    easProfile === 'testflight' || easProfile === 'production';
 
   config = withEntitlementsPlist(config, (config) => {
     config.modResults['com.apple.developer.healthkit'] = true;
     if (familyControlsEnabled) {
-      config.modResults['com.apple.developer.family-controls'] = true;
-      config.modResults['com.apple.developer.family-controls.development'] = true;
+      if (shouldUseDistributionFamilyControls) {
+        config.modResults['com.apple.developer.family-controls'] = true;
+        delete config.modResults['com.apple.developer.family-controls.development'];
+      } else {
+        config.modResults['com.apple.developer.family-controls.development'] = true;
+        delete config.modResults['com.apple.developer.family-controls'];
+      }
     } else {
       // Explicitly remove so EAS cloud builds succeed without Apple approval
       delete config.modResults['com.apple.developer.family-controls'];
