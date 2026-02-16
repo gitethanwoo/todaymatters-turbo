@@ -1,6 +1,6 @@
 /**
- * React hook to sync incoming SMS messages to Supabase tm.events table
- * Android only - uses @maniac-tech/react-native-expo-read-sms
+ * React hook to sync incoming SMS messages to Supabase tm.events table.
+ * Android only — uses expo-sms-observer ContentObserver to capture both SMS and RCS.
  */
 
 import { useEffect, useRef } from 'react';

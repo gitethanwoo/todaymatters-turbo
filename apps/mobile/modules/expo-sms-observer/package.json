@@ -1,0 +1,10 @@
+{
+  "name": "expo-sms-observer",
+  "version": "0.0.1",
+  "private": true,
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "peerDependencies": {
+    "expo": ">=54.0.0"
+  }
+}

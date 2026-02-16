@@ -1,8 +1,15 @@
-import { Platform, Linking, Alert, PermissionsAndroid, NativeModules, DeviceEventEmitter } from "react-native";
-import type { EmitterSubscription } from "react-native";
+import { Platform, Linking, Alert, PermissionsAndroid } from "react-native";
+import {
+  startObserving,
+  stopObserving,
+  addSmsListener,
+  isSmsObserverAvailable,
+  isObserving,
+  type SmsMessage,
+} from "expo-sms-observer";
 
-// Access the native module directly — bypasses the library's buggy JS wrapper
-const RNExpoReadSms = NativeModules.RNExpoReadSms;
+// Re-export for debug screen
+export { isSmsObserverAvailable, isObserving };
 
 /** Detailed permission status for diagnostics */
 export interface SMSPermissionStatus {
@@ -200,98 +207,62 @@ export async function checkSMSPermissions(): Promise<boolean> {
 }
 
 /**
- * Parse SMS data from the native module.
+ * Start listening for incoming SMS messages via ContentObserver.
  *
- * The native BroadcastReceiver returns SMS data as a Java Arrays.toString()
- * string: "[+1234567890, Hello World]". We need to parse this into
- * [phoneNumber, messageBody].
- */
-function parseSmsData(raw: any): { phoneNumber: string; body: string } | null {
-  try {
-    if (typeof raw === 'string') {
-      // Format: "[+1234567890, Hello World]"
-      // Remove leading "[" and trailing "]"
-      const inner = raw.replace(/^\[/, '').replace(/\]$/, '');
-      // Split on first ", " only (message body may contain commas)
-      const commaIdx = inner.indexOf(', ');
-      if (commaIdx === -1) {
-        console.warn('[SMS Service] Could not parse SMS data (no comma):', raw);
-        return null;
-      }
-      const phoneNumber = inner.substring(0, commaIdx).trim();
-      const body = inner.substring(commaIdx + 2).trim();
-      return { phoneNumber, body };
-    }
-
-    // If the native module sends an object or array (future versions)
-    if (Array.isArray(raw) && raw.length >= 2) {
-      return { phoneNumber: String(raw[0]), body: String(raw[1]) };
-    }
-
-    if (raw && typeof raw === 'object' && raw.originatingAddress) {
-      return { phoneNumber: raw.originatingAddress, body: raw.messageBody || '' };
-    }
-
-    console.warn('[SMS Service] Unknown SMS data format:', typeof raw, raw);
-    return null;
-  } catch (e) {
-    console.error('[SMS Service] Error parsing SMS data:', e);
-    return null;
-  }
-}
-
-/**
- * Start listening for incoming SMS messages.
+ * Watches content://sms for new rows — captures both traditional SMS
+ * and RCS messages (both are written to the SMS content provider).
  *
- * Bypasses the library's JS wrapper (which has NativeEventEmitter issues
- * on RN 0.81+) and talks to the native module + DeviceEventEmitter directly.
- *
- * @returns Cleanup function to remove the event listener
+ * @returns Cleanup function to remove the listener and stop observing
  */
 export function startSMSListener(
   onMessage: (phoneNumber: string, body: string) => void,
   onError: (error: any) => void
 ): (() => void) | undefined {
   console.log('[SMS Service] startSMSListener called');
-  console.log('[SMS Service] Native module available:', !!RNExpoReadSms);
+  console.log('[SMS Service] SMS Observer module available:', isSmsObserverAvailable());
 
-  if (!RNExpoReadSms) {
-    console.error('[SMS Service] RNExpoReadSms native module not found!');
-    onError(new Error('RNExpoReadSms native module not available'));
+  if (!isSmsObserverAvailable()) {
+    console.error('[SMS Service] SmsObserver native module not found!');
+    onError(new Error('SmsObserver native module not available'));
     return undefined;
   }
 
   try {
-    // Step 1: Set up the DeviceEventEmitter listener FIRST (before registering
-    // the native receiver) so we don't miss any events.
-    console.log('[SMS Service] Setting up DeviceEventEmitter listener for "received_sms"');
-    const subscription: EmitterSubscription = DeviceEventEmitter.addListener(
-      'received_sms',
-      (smsData: any) => {
-        console.log('[SMS Service] received_sms event fired! Raw data:', JSON.stringify(smsData));
+    // Step 1: Set up the event listener FIRST so we don't miss events
+    console.log('[SMS Service] Setting up onSmsReceived listener');
+    const subscription = addSmsListener((message: SmsMessage) => {
+      console.log('[SMS Service] onSmsReceived event fired!', JSON.stringify({
+        id: message.id,
+        address: message.address,
+        type: message.type,
+        bodyLength: message.body?.length,
+      }));
 
-        const parsed = parseSmsData(smsData);
-        if (parsed) {
-          console.log('[SMS Service] Parsed SMS — from:', parsed.phoneNumber, 'body length:', parsed.body.length);
-          onMessage(parsed.phoneNumber, parsed.body);
-        } else {
-          console.warn('[SMS Service] Could not parse SMS data, skipping');
-        }
+      // type === 1 means "received" (inbox). Skip sent messages (type 2), etc.
+      if (message.type !== 1) {
+        console.log('[SMS Service] Skipping non-received message (type=' + message.type + ')');
+        return;
       }
-    );
 
-    // Step 2: Call the native module to register the BroadcastReceiver.
-    // The native startReadSMS takes (successCallback, errorCallback).
-    RNExpoReadSms.startReadSMS(
-      (result: string) => {
-        console.log('[SMS Service] Native BroadcastReceiver registered:', result);
-      },
-      (error: string) => {
-        console.error('[SMS Service] Native startReadSMS error:', error);
-        subscription.remove();
-        onError(new Error(error));
-      }
-    );
+      onMessage(message.address, message.body);
+    });
+
+    if (!subscription) {
+      console.error('[SMS Service] Failed to create event subscription');
+      onError(new Error('Failed to create SMS event subscription'));
+      return undefined;
+    }
+
+    // Step 2: Start the native ContentObserver
+    try {
+      startObserving();
+      console.log('[SMS Service] ContentObserver started successfully');
+    } catch (error) {
+      console.error('[SMS Service] Failed to start ContentObserver:', error);
+      subscription.remove();
+      onError(error);
+      return undefined;
+    }
 
     console.log('[SMS Service] SMS listener setup complete');
 
@@ -300,9 +271,9 @@ export function startSMSListener(
       console.log('[SMS Service] Cleaning up SMS listener');
       subscription.remove();
       try {
-        RNExpoReadSms.stopReadSMS();
+        stopObserving();
       } catch (e) {
-        console.warn('[SMS Service] Error stopping native SMS reader:', e);
+        console.warn('[SMS Service] Error stopping observer:', e);
       }
     };
   } catch (e) {

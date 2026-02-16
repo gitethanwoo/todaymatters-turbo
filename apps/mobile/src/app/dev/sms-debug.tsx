@@ -14,11 +14,12 @@ import {
   requestSMSPermissions,
   getDetailedSMSPermissionStatus,
   openAndroidSettings,
+  isSmsObserverAvailable,
+  isObserving,
   type SMSPermissionStatus,
 } from '@/lib/android/sms-service';
 import { useAuthStore } from '@/stores';
 import { supabase } from '@/lib/supabase/client';
-import { NativeModules } from 'react-native';
 
 interface DebugLog {
   event_type: string;
@@ -33,6 +34,7 @@ export default function SMSDebugScreen() {
 
   const [detailedStatus, setDetailedStatus] = useState<SMSPermissionStatus | null>(null);
   const [nativeModuleAvailable, setNativeModuleAvailable] = useState<boolean | null>(null);
+  const [observerActive, setObserverActive] = useState<boolean | null>(null);
   const [recentLogs, setRecentLogs] = useState<DebugLog[]>([]);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [lastCheck, setLastCheck] = useState<Date | null>(null);
@@ -47,8 +49,15 @@ export default function SMSDebugScreen() {
     setDetailedStatus(status);
 
     // Check native module directly
-    const moduleExists = !!NativeModules.RNExpoReadSms;
+    const moduleExists = isSmsObserverAvailable();
     setNativeModuleAvailable(moduleExists);
+
+    // Check observer state
+    try {
+      setObserverActive(isObserving());
+    } catch {
+      setObserverActive(null);
+    }
 
     // Fetch recent logs
     try {
@@ -181,7 +190,12 @@ export default function SMSDebugScreen() {
 
           <StatusBadge
             status={nativeModuleAvailable}
-            label="Native Module"
+            label="SMS Observer Module"
+          />
+
+          <StatusBadge
+            status={observerActive}
+            label="Observer Active"
           />
 
           {lastCheck && (
@@ -279,12 +293,13 @@ export default function SMSDebugScreen() {
           <Text style={styles.cardTitle}>How to Test</Text>
           <Text style={styles.instruction}>
             1. Ensure READ_SMS and RECEIVE_SMS both show "OK" above{'\n'}
-            2. If you see the restricted settings warning, follow those steps first{'\n'}
-            3. Tap "Test SMS Capture"{'\n'}
-            4. Have someone send you a text message{'\n'}
-            5. Wait 5 seconds{'\n'}
-            6. Tap "Refresh Status"{'\n'}
-            7. Check logs below for "sms_received" event
+            2. Ensure "SMS Observer Module" and "Observer Active" show "OK"{'\n'}
+            3. If you see the restricted settings warning, follow those steps first{'\n'}
+            4. Tap "Test SMS Capture"{'\n'}
+            5. Have someone send you a text (SMS or RCS){'\n'}
+            6. Wait 5 seconds{'\n'}
+            7. Tap "Refresh Status"{'\n'}
+            8. Check logs below for "sms_received" event
           </Text>
         </View>
       </ScrollView>
