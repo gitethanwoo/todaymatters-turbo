@@ -897,6 +897,16 @@ export default function ComprehensiveCalendarScreen() {
             const lng = existing.meta.longitude as number;
             const label = location || existing.title || "Location";
             
+            if (__DEV__) {
+              console.log("[Calendar] [Planned] Saving Core Value:", {
+                valueLabel,
+                valueSubcategory,
+                lat,
+                lng,
+                label,
+              });
+            }
+            
             await upsertUserPlaceFromCoordinates({
               userId,
               label,
@@ -913,13 +923,12 @@ export default function ComprehensiveCalendarScreen() {
               await refreshBlocks();
             }
           } catch (err) {
-            if (__DEV__) {
-              console.warn("[Calendar] Failed to save Core Value to user_places:", err);
-            }
+            console.error("[Calendar] [Planned] Failed to save Core Value:", err);
             Alert.alert(
               "Save Error",
-              err instanceof Error ? err.message : "Failed to save Core Value"
+              `Failed to save Core Value: ${err instanceof Error ? err.message : String(err)}`
             );
+            return; // Don't proceed with updating the event if Core Value save failed
           }
         }
 
@@ -1007,6 +1016,16 @@ export default function ComprehensiveCalendarScreen() {
             const lng = existing.meta.longitude as number;
             const label = location || existing.title || "Location";
             
+            if (__DEV__) {
+              console.log("[Calendar] [Actual] Saving Core Value:", {
+                valueLabel,
+                valueSubcategory,
+                lat,
+                lng,
+                label,
+              });
+            }
+            
             await upsertUserPlaceFromCoordinates({
               userId,
               label,
@@ -1023,13 +1042,12 @@ export default function ComprehensiveCalendarScreen() {
               await refreshBlocks();
             }
           } catch (err) {
-            if (__DEV__) {
-              console.warn("[Calendar] Failed to save Core Value to user_places:", err);
-            }
+            console.error("[Calendar] [Actual] Failed to save Core Value:", err);
             Alert.alert(
               "Save Error",
-              err instanceof Error ? err.message : "Failed to save Core Value"
+              `Failed to save Core Value: ${err instanceof Error ? err.message : String(err)}`
             );
+            return; // Don't proceed with updating the event if Core Value save failed
           }
         }
 
