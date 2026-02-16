@@ -995,6 +995,10 @@ export default function ActualAdjustScreen() {
             valueLabel: selectedCoreValueLabel,
             valueSubcategory: selectedSubcategoryLabel,
           });
+          
+          // Small delay to let database update propagate before going back
+          // This ensures realtime subscriptions on calendar/timeline pages have fired
+          await new Promise(resolve => setTimeout(resolve, 300));
         }
         // Don't try to create/update database event - location blocks don't exist there
         router.back();

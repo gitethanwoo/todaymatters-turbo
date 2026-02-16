@@ -44,6 +44,7 @@ import {
 import { formatLocalIso } from "@/lib/calendar/local-time";
 import { saveLocationLabel, getLocationLabels, type LocationLabelEntry } from "@/lib/supabase/services/location-labels";
 import { upsertUserPlaceFromCoordinates } from "@/lib/supabase/services/user-places";
+import { supabase } from "@/lib/supabase/client";
 import { useAuthStore, useOnboardingStore } from "@/stores";
 import type { ScheduledEvent } from "@/stores";
 import type { TimelineEvent } from "@/lib/types/timeline-event";
@@ -212,6 +213,37 @@ export default function ActivityTimelineScreen() {
 
     return () => { cancelled = true; };
   }, [userId, selectedDate, refreshKey, isToday]);
+
+  // Realtime subscription: Auto-refresh when Core Values are saved
+  useEffect(() => {
+    if (!userId) return;
+
+    const channel = supabase.channel(`activity-timeline-${userId}`);
+    
+    // Listen for user_places changes (Core Value assignments)
+    channel.on(
+      "postgres_changes",
+      {
+        event: "*",
+        schema: "tm",
+        table: "user_places",
+        filter: `user_id=eq.${userId}`,
+      },
+      () => {
+        // Refresh location blocks to pick up new Core Values
+        if (__DEV__) {
+          console.log("[ActivityTimeline] user_places changed, refreshing...");
+        }
+        handleRefresh();
+      }
+    );
+
+    channel.subscribe();
+
+    return () => {
+      void channel.unsubscribe();
+    };
+  }, [userId, handleRefresh]);
 
   // Date navigation
   const goToPreviousDay = useCallback(() => {
