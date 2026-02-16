@@ -1,11 +1,48 @@
 import { startReadSMS } from "@maniac-tech/react-native-expo-read-sms";
 import { Platform, Linking, Alert, PermissionsAndroid } from "react-native";
 
+/** Detailed permission status for diagnostics */
+export interface SMSPermissionStatus {
+  readSms: boolean;
+  receiveSms: boolean;
+  allGranted: boolean;
+  apiLevel: number;
+  /** True when API 33+ and both permissions denied — likely restricted settings */
+  likelyRestricted: boolean;
+}
+
+/**
+ * Get detailed SMS permission status including Android API level and
+ * restricted-settings detection (Android 13+ sideloaded builds).
+ */
+export async function getDetailedSMSPermissionStatus(): Promise<SMSPermissionStatus> {
+  if (Platform.OS !== 'android') {
+    return { readSms: false, receiveSms: false, allGranted: false, apiLevel: 0, likelyRestricted: false };
+  }
+
+  const apiLevel = typeof Platform.Version === 'number' ? Platform.Version : parseInt(String(Platform.Version), 10);
+
+  try {
+    const readSms = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.READ_SMS);
+    const receiveSms = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.RECEIVE_SMS);
+    const allGranted = readSms && receiveSms;
+
+    // On API 33+ (Android 13), SMS is a "restricted setting" for sideloaded apps.
+    // If both permissions are denied, it's almost certainly the restricted-settings block.
+    const likelyRestricted = apiLevel >= 33 && !readSms && !receiveSms;
+
+    return { readSms, receiveSms, allGranted, apiLevel, likelyRestricted };
+  } catch (error) {
+    console.error('[SMS Service] Error getting detailed status:', error);
+    return { readSms: false, receiveSms: false, allGranted: false, apiLevel, likelyRestricted: apiLevel >= 33 };
+  }
+}
+
 /**
  * Open Android Settings for TodayMatters app
  */
 export function openAndroidSettings() {
-  console.log('🔧 [SMS Service] Opening Android Settings...');
+  console.log('[SMS Service] Opening Android Settings...');
   if (Platform.OS === 'android') {
     Linking.openSettings();
   }
@@ -14,35 +51,36 @@ export function openAndroidSettings() {
 /**
  * Request SMS permissions (READ_SMS + RECEIVE_SMS)
  *
- * Uses standard PermissionsAndroid.requestMultiple() — the same pattern that
- * works reliably for call-log permissions. Falls back to directing the user
- * to Settings if the native prompt is denied or unavailable.
- *
- * @returns Promise<boolean> - true if permissions granted
+ * Uses standard PermissionsAndroid.requestMultiple(). On Android 13+
+ * sideloaded builds, SMS is a "restricted setting" — the native prompt
+ * is blocked. We detect this and show specific instructions to enable
+ * restricted settings first.
  */
 export async function requestSMSPermissions(): Promise<boolean> {
-  console.log('🟢 [SMS Service] requestSMSPermissions called');
+  console.log('[SMS Service] requestSMSPermissions called');
 
   if (Platform.OS !== 'android') {
-    console.log('🔴 [SMS Service] Not Android, returning false');
     return false;
   }
 
   try {
-    // First check if we already have permissions
-    const alreadyGranted = await checkSMSPermissions();
-    console.log('🟢 [SMS Service] Current permission status:', alreadyGranted);
+    const status = await getDetailedSMSPermissionStatus();
+    console.log('[SMS Service] Current status:', JSON.stringify(status));
 
-    if (alreadyGranted) {
-      console.log('✅ [SMS Service] Permissions already granted');
+    if (status.allGranted) {
+      console.log('[SMS Service] Permissions already granted');
       return true;
     }
 
-    // Request via standard Android runtime permission prompt.
-    // On Android 13+ sideloaded (dev) builds, SMS is a "restricted setting" and
-    // requestMultiple() can hang indefinitely. A 5-second timeout ensures we
-    // always fall through to the Settings redirect if the native dialog is blocked.
-    console.log('🔧 [SMS Service] Requesting SMS permissions via PermissionsAndroid...');
+    // On Android 13+ sideloaded builds, the runtime permission prompt is blocked
+    // for "restricted" permissions like SMS. Skip straight to Settings guidance.
+    if (status.likelyRestricted) {
+      console.log('[SMS Service] Android 13+ restricted settings detected, skipping native prompt');
+      return showRestrictedSettingsAlert();
+    }
+
+    // Try standard runtime permission prompt with a timeout
+    console.log('[SMS Service] Requesting SMS permissions via PermissionsAndroid...');
     try {
       const granted = await Promise.race([
         PermissionsAndroid.requestMultiple([
@@ -58,73 +96,108 @@ export async function requestSMSPermissions(): Promise<boolean> {
           granted['android.permission.RECEIVE_SMS'] === PermissionsAndroid.RESULTS.GRANTED;
 
         if (allGranted) {
-          console.log('✅ [SMS Service] SMS permissions granted via native prompt');
+          console.log('[SMS Service] SMS permissions granted via native prompt');
           return true;
         }
       } else {
-        console.log('⏱️ [SMS Service] Native prompt timed out (restricted setting on sideloaded build?)');
+        console.log('[SMS Service] Native prompt timed out — likely restricted setting');
       }
     } catch (e) {
-      console.warn('⚠️ [SMS Service] PermissionsAndroid.requestMultiple failed:', e);
+      console.warn('[SMS Service] PermissionsAndroid.requestMultiple failed:', e);
     }
 
-    // Fallback path: direct user to Settings
-    console.log('🔧 [SMS Service] Native prompt denied/unavailable; showing Settings redirect alert...');
-    return new Promise((resolve) => {
-      Alert.alert(
-        'Enable SMS Permissions',
-        'To track text messages, please enable SMS permissions in Settings.\n\n1. Tap "Open Settings"\n2. Tap "Permissions"\n3. Enable "SMS"',
-        [
-          {
-            text: 'Cancel',
-            style: 'cancel',
-            onPress: () => {
-              console.log('🔴 [SMS Service] User cancelled');
-              resolve(false);
-            },
-          },
-          {
-            text: 'Open Settings',
-            onPress: () => {
-              console.log('🔧 [SMS Service] Opening Settings...');
-              openAndroidSettings();
-              resolve(false);
-            },
-          },
-        ]
-      );
-    });
+    // Fallback: direct user to Settings
+    if (status.apiLevel >= 33) {
+      return showRestrictedSettingsAlert();
+    }
+
+    return showStandardSettingsAlert();
   } catch (error) {
-    console.error('🔴 [SMS Service] Error requesting permissions:', error);
+    console.error('[SMS Service] Error requesting permissions:', error);
     return false;
   }
 }
 
 /**
+ * Alert with Android 13+ restricted-settings specific instructions.
+ */
+function showRestrictedSettingsAlert(): Promise<boolean> {
+  return new Promise((resolve) => {
+    Alert.alert(
+      'Allow Restricted Settings',
+      'On Android 13+, SMS is a restricted permission for sideloaded apps.\n\n' +
+      'To enable:\n' +
+      '1. Tap "Open App Info"\n' +
+      '2. Tap the ⋮ menu (top right)\n' +
+      '3. Tap "Allow restricted settings"\n' +
+      '4. Verify with your PIN/pattern\n' +
+      '5. Go back → Permissions → SMS → Allow\n\n' +
+      'Then return to TodayMatters and tap Refresh.',
+      [
+        {
+          text: 'Cancel',
+          style: 'cancel',
+          onPress: () => resolve(false),
+        },
+        {
+          text: 'Open App Info',
+          onPress: () => {
+            openAndroidSettings();
+            resolve(false);
+          },
+        },
+      ]
+    );
+  });
+}
+
+/**
+ * Standard settings redirect for pre-Android 13.
+ */
+function showStandardSettingsAlert(): Promise<boolean> {
+  return new Promise((resolve) => {
+    Alert.alert(
+      'Enable SMS Permissions',
+      'To track text messages, please enable SMS permissions in Settings.\n\n' +
+      '1. Tap "Open Settings"\n' +
+      '2. Tap "Permissions"\n' +
+      '3. Enable "SMS"',
+      [
+        {
+          text: 'Cancel',
+          style: 'cancel',
+          onPress: () => resolve(false),
+        },
+        {
+          text: 'Open Settings',
+          onPress: () => {
+            openAndroidSettings();
+            resolve(false);
+          },
+        },
+      ]
+    );
+  });
+}
+
+/**
  * Check if SMS permissions are already granted
- * @returns Promise<boolean> - true if both READ_SMS and RECEIVE_SMS are granted
  */
 export async function checkSMSPermissions(): Promise<boolean> {
   if (Platform.OS !== 'android') return false;
 
   try {
-    const readSms = await PermissionsAndroid.check(
-      PermissionsAndroid.PERMISSIONS.READ_SMS,
-    );
-    const receiveSms = await PermissionsAndroid.check(
-      PermissionsAndroid.PERMISSIONS.RECEIVE_SMS,
-    );
+    const readSms = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.READ_SMS);
+    const receiveSms = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.RECEIVE_SMS);
     return readSms && receiveSms;
   } catch (error) {
-    console.error('🔴 [SMS Service] Error checking permissions:', error);
+    console.error('[SMS Service] Error checking permissions:', error);
     return false;
   }
 }
 
 /**
  * Start listening for incoming SMS messages
- * @param onMessage - Callback fired when new SMS received
- * @param onError - Callback fired on error
  */
 export function startSMSListener(
   onMessage: (phoneNumber: string, body: string) => void,
@@ -132,7 +205,7 @@ export function startSMSListener(
 ) {
   console.log('[SMS Service] startSMSListener called');
   console.log('[SMS Service] startReadSMS function exists:', typeof startReadSMS);
-  
+
   try {
     startReadSMS(
       (status, sms, error) => {

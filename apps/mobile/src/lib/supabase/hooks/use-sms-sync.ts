@@ -3,10 +3,13 @@
  * Android only - uses @maniac-tech/react-native-expo-read-sms
  */
 
-import { useEffect } from 'react';
-import { Platform } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { Platform, AppState, AppStateStatus } from 'react-native';
 import { useAuthStore } from '@/stores';
-import { startSMSListener, checkSMSPermissions } from '@/lib/android/sms-service';
+import {
+  startSMSListener,
+  getDetailedSMSPermissionStatus,
+} from '@/lib/android/sms-service';
 import { supabase } from '../client';
 
 /**
@@ -38,64 +41,59 @@ async function logDebugEvent(
  * - User is authenticated
  * - Platform is Android
  * - SMS permissions are granted
+ *
+ * Also re-checks permissions when the app returns to foreground
+ * (e.g. after user enables restricted settings in Android Settings).
  */
 export function useSMSSync() {
   const userId = useAuthStore((s) => s.user?.id);
+  const listenerStartedRef = useRef(false);
 
   useEffect(() => {
-    // Only run on Android
-    if (Platform.OS !== 'android') {
-      console.log('[SMS Sync] Skipping - not Android platform');
-      return;
-    }
-
-    // Only run if user is authenticated
-    if (!userId) {
-      console.log('[SMS Sync] Skipping - user not authenticated');
-      return;
-    }
+    if (Platform.OS !== 'android' || !userId) return;
 
     console.log('[SMS Sync] Initializing SMS sync for user:', userId);
 
-    // Log initialization
-    void logDebugEvent(userId, 'init', 'SMS sync initializing', {
-      platform: Platform.OS,
-      timestamp: new Date().toISOString(),
-    });
+    async function tryStartListener() {
+      if (listenerStartedRef.current) return;
 
-    // Check permissions and start listener
-    (async () => {
-      const hasPermissions = await checkSMSPermissions();
-      
-      // Log permission check result
-      await logDebugEvent(userId, 'permission_check', 'SMS permission check', {
-        granted: hasPermissions,
+      const status = await getDetailedSMSPermissionStatus();
+
+      // Log detailed diagnostics
+      await logDebugEvent(userId!, 'permission_check', 'SMS permission check', {
+        readSms: status.readSms,
+        receiveSms: status.receiveSms,
+        allGranted: status.allGranted,
+        apiLevel: status.apiLevel,
+        likelyRestricted: status.likelyRestricted,
         timestamp: new Date().toISOString(),
       });
-      
-      if (!hasPermissions) {
+
+      if (!status.allGranted) {
         console.log('[SMS Sync] SMS permissions not granted - listener not started');
-        console.log('[SMS Sync] User must grant permissions from settings screen');
+        if (status.likelyRestricted) {
+          console.log('[SMS Sync] Android 13+ restricted settings likely blocking SMS permissions');
+          console.log('[SMS Sync] User must: App Info → ⋮ → Allow restricted settings → Permissions → SMS → Allow');
+        }
         return;
       }
 
       console.log('[SMS Sync] SMS permissions granted - starting listener');
+      listenerStartedRef.current = true;
 
-      // Start listening for incoming SMS
       try {
         startSMSListener(
           async (phoneNumber, body) => {
             console.log('[SMS Sync] New SMS received from:', phoneNumber);
-            
-            // Log SMS received
-            await logDebugEvent(userId, 'sms_received', 'SMS message received', {
+
+            await logDebugEvent(userId!, 'sms_received', 'SMS message received', {
               phone: phoneNumber,
               bodyLength: body.length,
               timestamp: new Date().toISOString(),
             });
-            
+
             await insertSMSEvent({
-              userId,
+              userId: userId!,
               phoneNumber,
               body,
               timestamp: new Date().toISOString(),
@@ -103,9 +101,9 @@ export function useSMSSync() {
           },
           async (error) => {
             console.error('[SMS Sync] SMS listener error:', error);
-            
-            // Log error
-            await logDebugEvent(userId, 'error', 'SMS listener error', {
+            listenerStartedRef.current = false;
+
+            await logDebugEvent(userId!, 'error', 'SMS listener error', {
               error: error?.toString(),
               timestamp: new Date().toISOString(),
             });
@@ -113,21 +111,49 @@ export function useSMSSync() {
         );
 
         console.log('[SMS Sync] SMS listener started successfully');
-        
-        // Log successful start
-        await logDebugEvent(userId, 'listener_start', 'SMS listener started successfully', {
+
+        await logDebugEvent(userId!, 'listener_start', 'SMS listener started successfully', {
+          apiLevel: status.apiLevel,
           timestamp: new Date().toISOString(),
         });
       } catch (error) {
         console.error('[SMS Sync] Failed to start SMS listener:', error);
-        
-        // Log startup error
-        await logDebugEvent(userId, 'error', 'Failed to start SMS listener', {
+        listenerStartedRef.current = false;
+
+        await logDebugEvent(userId!, 'error', 'Failed to start SMS listener', {
           error: error?.toString(),
           timestamp: new Date().toISOString(),
         });
       }
+    }
+
+    // Log initialization with detailed diagnostics
+    void (async () => {
+      const status = await getDetailedSMSPermissionStatus();
+      await logDebugEvent(userId, 'init', 'SMS sync initializing', {
+        platform: Platform.OS,
+        apiLevel: status.apiLevel,
+        readSms: status.readSms,
+        receiveSms: status.receiveSms,
+        likelyRestricted: status.likelyRestricted,
+        timestamp: new Date().toISOString(),
+      });
     })();
+
+    // Initial attempt
+    void tryStartListener();
+
+    // Re-check when app returns to foreground (user may have just enabled
+    // restricted settings or granted SMS permission in Android Settings)
+    function handleAppState(state: AppStateStatus) {
+      if (state === 'active' && !listenerStartedRef.current) {
+        console.log('[SMS Sync] App foregrounded — re-checking SMS permissions');
+        void tryStartListener();
+      }
+    }
+
+    const sub = AppState.addEventListener('change', handleAppState);
+    return () => sub.remove();
   }, [userId]);
 }
 
@@ -166,8 +192,7 @@ async function insertSMSEvent(data: {
 
   if (error) {
     console.error('[SMS Sync] Failed to insert SMS event:', error);
-    
-    // Log insert failure
+
     await logDebugEvent(data.userId, 'error', 'Failed to insert SMS event', {
       phone: data.phoneNumber,
       error: error.message,
@@ -175,9 +200,8 @@ async function insertSMSEvent(data: {
       timestamp: data.timestamp,
     });
   } else {
-    console.log('[SMS Sync] ✅ SMS event inserted successfully:', data.phoneNumber);
-    
-    // Log insert success
+    console.log('[SMS Sync] SMS event inserted successfully:', data.phoneNumber);
+
     await logDebugEvent(data.userId, 'sms_inserted', 'SMS event inserted to database', {
       phone: data.phoneNumber,
       timestamp: data.timestamp,

@@ -1,16 +1,21 @@
 /**
  * SMS Debug Screen
- * 
+ *
  * Self-service debug tool for testing SMS functionality in production builds.
  * Shows permission status, native module availability, and recent logs.
  */
 
 import { useState, useEffect, useCallback } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, RefreshControl, Alert } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, StyleSheet, RefreshControl, Alert, AppState } from 'react-native';
 import { Stack } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { CheckCircle, XCircle, AlertCircle, RefreshCw } from 'lucide-react-native';
-import { checkSMSPermissions, requestSMSPermissions } from '@/lib/android/sms-service';
+import { CheckCircle, XCircle, AlertCircle, RefreshCw, AlertTriangle } from 'lucide-react-native';
+import {
+  requestSMSPermissions,
+  getDetailedSMSPermissionStatus,
+  openAndroidSettings,
+  type SMSPermissionStatus,
+} from '@/lib/android/sms-service';
 import { useAuthStore } from '@/stores';
 import { supabase } from '@/lib/supabase/client';
 import { startReadSMS } from '@maniac-tech/react-native-expo-read-sms';
@@ -25,8 +30,8 @@ interface DebugLog {
 export default function SMSDebugScreen() {
   const insets = useSafeAreaInsets();
   const userId = useAuthStore((s) => s.user?.id);
-  
-  const [permissionStatus, setPermissionStatus] = useState<boolean | null>(null);
+
+  const [detailedStatus, setDetailedStatus] = useState<SMSPermissionStatus | null>(null);
   const [nativeModuleAvailable, setNativeModuleAvailable] = useState<boolean | null>(null);
   const [recentLogs, setRecentLogs] = useState<DebugLog[]>([]);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -36,10 +41,10 @@ export default function SMSDebugScreen() {
     if (!userId) return;
 
     setIsRefreshing(true);
-    
-    // Check permissions
-    const hasPermissions = await checkSMSPermissions();
-    setPermissionStatus(hasPermissions);
+
+    // Get detailed permission status
+    const status = await getDetailedSMSPermissionStatus();
+    setDetailedStatus(status);
 
     // Check native module
     const moduleExists = typeof startReadSMS === 'function';
@@ -53,7 +58,7 @@ export default function SMSDebugScreen() {
         .select('event_type, message, metadata, created_at')
         .eq('user_id', userId)
         .order('created_at', { ascending: false })
-        .limit(10);
+        .limit(15);
 
       if (!error && data) {
         setRecentLogs(data as DebugLog[]);
@@ -70,12 +75,23 @@ export default function SMSDebugScreen() {
     void checkStatus();
   }, [checkStatus]);
 
+  // Auto-refresh when returning from Settings
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        void checkStatus();
+      }
+    });
+    return () => sub.remove();
+  }, [checkStatus]);
+
   const handleRequestPermissions = async () => {
     const granted = await requestSMSPermissions();
     if (granted) {
       Alert.alert('Success', 'SMS permissions granted!');
-      await checkStatus();
     }
+    // Always refresh — user may have partially enabled
+    await checkStatus();
   };
 
   const handleTestInsert = async () => {
@@ -89,7 +105,6 @@ export default function SMSDebugScreen() {
         {
           text: 'Send Test Text Now',
           onPress: async () => {
-            // Log a test event
             await supabase
               .schema('tm')
               .from('sms_debug_logs')
@@ -99,7 +114,7 @@ export default function SMSDebugScreen() {
                 message: 'Manual test triggered from debug screen',
                 metadata: { timestamp: new Date().toISOString() },
               });
-            
+
             Alert.alert('Waiting for SMS', 'Send yourself a text message now. Wait 5 seconds, then tap Refresh.');
           },
         },
@@ -108,7 +123,7 @@ export default function SMSDebugScreen() {
   };
 
   const StatusBadge = ({ status, label }: { status: boolean | null; label: string }) => {
-    const icon = status === true 
+    const icon = status === true
       ? <CheckCircle size={20} color="#10B981" />
       : status === false
       ? <XCircle size={20} color="#EF4444" />
@@ -121,7 +136,7 @@ export default function SMSDebugScreen() {
         {icon}
         <Text style={styles.statusLabel}>{label}</Text>
         <Text style={[styles.statusValue, { color }]}>
-          {status === true ? 'OK' : status === false ? 'FAILED' : 'UNKNOWN'}
+          {status === true ? 'OK' : status === false ? 'DENIED' : 'UNKNOWN'}
         </Text>
       </View>
     );
@@ -146,15 +161,27 @@ export default function SMSDebugScreen() {
         {/* Status Card */}
         <View style={styles.card}>
           <Text style={styles.cardTitle}>SMS System Status</Text>
-          
-          <StatusBadge 
-            status={permissionStatus} 
-            label="SMS Permissions" 
+
+          {detailedStatus && (
+            <View style={styles.apiLevelRow}>
+              <Text style={styles.apiLevelLabel}>Android API Level</Text>
+              <Text style={styles.apiLevelValue}>{detailedStatus.apiLevel}</Text>
+            </View>
+          )}
+
+          <StatusBadge
+            status={detailedStatus?.readSms ?? null}
+            label="READ_SMS Permission"
           />
-          
-          <StatusBadge 
-            status={nativeModuleAvailable} 
-            label="Native Module" 
+
+          <StatusBadge
+            status={detailedStatus?.receiveSms ?? null}
+            label="RECEIVE_SMS Permission"
+          />
+
+          <StatusBadge
+            status={nativeModuleAvailable}
+            label="Native Module"
           />
 
           {lastCheck && (
@@ -163,8 +190,8 @@ export default function SMSDebugScreen() {
             </Text>
           )}
 
-          {permissionStatus === false && (
-            <TouchableOpacity 
+          {detailedStatus && !detailedStatus.allGranted && (
+            <TouchableOpacity
               style={styles.button}
               onPress={handleRequestPermissions}
             >
@@ -173,18 +200,46 @@ export default function SMSDebugScreen() {
           )}
         </View>
 
+        {/* Restricted Settings Warning */}
+        {detailedStatus?.likelyRestricted && (
+          <View style={styles.warningCard}>
+            <View style={styles.warningHeader}>
+              <AlertTriangle size={22} color="#92400E" />
+              <Text style={styles.warningTitle}>Restricted Settings Detected</Text>
+            </View>
+            <Text style={styles.warningText}>
+              Android 13+ (API {detailedStatus.apiLevel}) blocks SMS permissions on sideloaded/dev builds. You must enable "restricted settings" first:
+            </Text>
+            <Text style={styles.warningSteps}>
+              1. Tap "Open App Info" below{'\n'}
+              2. Tap the ⋮ menu (top-right corner){'\n'}
+              3. Tap "Allow restricted settings"{'\n'}
+              4. Verify with your PIN/pattern/fingerprint{'\n'}
+              5. Go back, tap "Permissions"{'\n'}
+              6. Find "SMS" and set to "Allow"{'\n'}
+              7. Return here and tap "Refresh Status"
+            </Text>
+            <TouchableOpacity
+              style={styles.warningButton}
+              onPress={openAndroidSettings}
+            >
+              <Text style={styles.warningButtonText}>Open App Info</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
         {/* Action Buttons */}
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Actions</Text>
-          
-          <TouchableOpacity 
+
+          <TouchableOpacity
             style={styles.button}
             onPress={handleTestInsert}
           >
             <Text style={styles.buttonText}>Test SMS Capture</Text>
           </TouchableOpacity>
 
-          <TouchableOpacity 
+          <TouchableOpacity
             style={[styles.button, styles.secondaryButton]}
             onPress={checkStatus}
           >
@@ -196,7 +251,7 @@ export default function SMSDebugScreen() {
         {/* Recent Logs */}
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Recent Debug Logs</Text>
-          
+
           {recentLogs.length === 0 ? (
             <Text style={styles.noLogs}>No logs yet. Restart the app to initialize SMS sync.</Text>
           ) : (
@@ -223,12 +278,13 @@ export default function SMSDebugScreen() {
         <View style={styles.card}>
           <Text style={styles.cardTitle}>How to Test</Text>
           <Text style={styles.instruction}>
-            1. Ensure both status checks show "OK" above{'\n'}
-            2. Tap "Test SMS Capture"{'\n'}
-            3. Have someone send you a text message{'\n'}
-            4. Wait 5 seconds{'\n'}
-            5. Tap "Refresh Status"{'\n'}
-            6. Check logs below for "sms_received" event
+            1. Ensure READ_SMS and RECEIVE_SMS both show "OK" above{'\n'}
+            2. If you see the restricted settings warning, follow those steps first{'\n'}
+            3. Tap "Test SMS Capture"{'\n'}
+            4. Have someone send you a text message{'\n'}
+            5. Wait 5 seconds{'\n'}
+            6. Tap "Refresh Status"{'\n'}
+            7. Check logs below for "sms_received" event
           </Text>
         </View>
       </ScrollView>
@@ -263,6 +319,26 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#111827',
     marginBottom: 12,
+  },
+  apiLevelRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 6,
+    paddingHorizontal: 4,
+    marginBottom: 4,
+    backgroundColor: '#F3F4F6',
+    borderRadius: 6,
+  },
+  apiLevelLabel: {
+    fontSize: 14,
+    color: '#6B7280',
+  },
+  apiLevelValue: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#111827',
+    fontFamily: 'monospace',
   },
   statusRow: {
     flexDirection: 'row',
@@ -307,6 +383,51 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
   },
+  // Restricted settings warning
+  warningCard: {
+    backgroundColor: '#FFFBEB',
+    borderRadius: 12,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#F59E0B',
+  },
+  warningHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 8,
+  },
+  warningTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#92400E',
+  },
+  warningText: {
+    fontSize: 14,
+    color: '#78350F',
+    marginBottom: 8,
+    lineHeight: 20,
+  },
+  warningSteps: {
+    fontSize: 14,
+    color: '#92400E',
+    lineHeight: 22,
+    fontWeight: '500',
+    marginBottom: 12,
+  },
+  warningButton: {
+    backgroundColor: '#F59E0B',
+    borderRadius: 8,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+  },
+  warningButtonText: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  // Logs
   logItem: {
     borderLeftWidth: 3,
     borderLeftColor: '#2563EB',

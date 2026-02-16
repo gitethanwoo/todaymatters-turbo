@@ -581,7 +581,7 @@ export default function ComprehensiveCalendarScreen() {
         result?.status === "contradicted" || result?.status === "distracted"
       );
     });
-    const actionable = flagged.filter((event) => event.category !== "sleep");
+    const actionable = flagged.filter((event) => event.category !== "sleep" && !event.isAllDay);
     if (actionable.length === 0) return;
     const alertKey = actionable.map((event) => event.id).join("|");
     if (alertKey === lastAlertRef.current) return;
