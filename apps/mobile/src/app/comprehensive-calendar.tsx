@@ -972,6 +972,9 @@ export default function ComprehensiveCalendarScreen() {
         const valueSubcategory =
           updates.valueSubcategory ?? existing.meta?.value_subcategory ?? null;
 
+        // Check if this is a location block (derived event, not a database event)
+        const isLocationBlock = eventId.startsWith('lb:');
+
         if (USE_MOCK_CALENDAR) {
           updateActualEvent(
             {
@@ -999,16 +1002,6 @@ export default function ComprehensiveCalendarScreen() {
           return;
         }
 
-        const newStart = new Date(selectedDate);
-        newStart.setHours(
-          Math.floor(startMinutes / 60),
-          startMinutes % 60,
-          0,
-          0,
-        );
-        const newEnd = new Date(newStart);
-        newEnd.setMinutes(newEnd.getMinutes() + duration);
-
         // Save Core Value to user_places if valueLabel is set and we have coordinates
         if (valueLabel && userId && existing.meta?.latitude != null && existing.meta?.longitude != null) {
           try {
@@ -1018,6 +1011,8 @@ export default function ComprehensiveCalendarScreen() {
             
             if (__DEV__) {
               console.log("[Calendar] [Actual] Saving Core Value:", {
+                eventId,
+                isLocationBlock,
                 valueLabel,
                 valueSubcategory,
                 lat,
@@ -1041,15 +1036,45 @@ export default function ComprehensiveCalendarScreen() {
             if (USE_NEW_LOCATION_PIPELINE) {
               await refreshBlocks();
             }
+
+            // If this is a location block, we're done - don't try to update database
+            if (isLocationBlock) {
+              if (__DEV__) {
+                console.log("[Calendar] [Actual] Location block saved, skipping database update");
+              }
+              return;
+            }
           } catch (err) {
             console.error("[Calendar] [Actual] Failed to save Core Value:", err);
             Alert.alert(
               "Save Error",
               `Failed to save Core Value: ${err instanceof Error ? err.message : String(err)}`
             );
-            return; // Don't proceed with updating the event if Core Value save failed
+            return;
           }
         }
+
+        // If this is a location block with no Core Value change, don't try to update database
+        if (isLocationBlock) {
+          if (__DEV__) {
+            console.log("[Calendar] [Actual] Location block - cannot edit in database");
+          }
+          Alert.alert(
+            "Cannot Edit Location Block",
+            "This is an automatically detected location. To customize it, assign a Core Value first."
+          );
+          return;
+        }
+
+        const newStart = new Date(selectedDate);
+        newStart.setHours(
+          Math.floor(startMinutes / 60),
+          startMinutes % 60,
+          0,
+          0,
+        );
+        const newEnd = new Date(newStart);
+        newEnd.setMinutes(newEnd.getMinutes() + duration);
 
         const updated = await updateActual(eventId, {
           title:
