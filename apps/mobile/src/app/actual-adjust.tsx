@@ -978,6 +978,29 @@ export default function ActualAdjustScreen() {
             : undefined,
       };
 
+      // Check if this is a location block (handle specially)
+      const isLocationBlock = params.id?.startsWith('lb:');
+      
+      if (isLocationBlock) {
+        // Location blocks are derived from GPS, not database events
+        // Save Core Value to user_places if provided
+        if (selectedCoreValueLabel && userId && event.meta?.latitude != null && event.meta?.longitude != null) {
+          await upsertUserPlaceFromCoordinates({
+            userId,
+            label: event.location || event.title || "Location",
+            latitude: event.meta.latitude as number,
+            longitude: event.meta.longitude as number,
+            category: null,
+            radiusMeters: 100,
+            valueLabel: selectedCoreValueLabel,
+            valueSubcategory: selectedSubcategoryLabel,
+          });
+        }
+        // Don't try to create/update database event - location blocks don't exist there
+        router.back();
+        return;
+      }
+      
       const shouldCreate =
         !params.id ||
         params.id.startsWith(DERIVED_ACTUAL_PREFIX) ||

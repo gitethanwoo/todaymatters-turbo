@@ -9,7 +9,7 @@
     <key>EXUpdatesLaunchWaitMs</key>
     <integer>0</integer>
     <key>EXUpdatesRuntimeVersion</key>
-    <string>1.0.19</string>
+    <string>1.0.21</string>
     <key>EXUpdatesURL</key>
     <string>https://u.expo.dev/4e1c4706-73fc-4230-bc8d-a876941dbf1b</string>
   </dict>

@@ -29,6 +29,7 @@ Bump the mobile app version/build identifiers everywhere they are defined and st
 - 2026-02-16: Started a second Android production EAS build after dependency fix.
 - 2026-02-16: Second build failed because the SMS library declares `minSdkVersion 34`; added manifest override (`tools:overrideLibrary="com.reactlibrary"`) in `android/app/src/main/AndroidManifest.xml`.
 - 2026-02-16: Started a third Android production EAS build after manifest override fix.
+- 2026-02-16: Per follow-up request, bumped versions again and normalized all release identifiers to `1.0.21` (`versionCode: 23`, `iOS buildNumber: 29`, `runtimeVersion: 1.0.21`) across Expo and native files.
 
 ## Verification
 
