@@ -453,6 +453,38 @@ export default function ComprehensiveCalendarScreen() {
       setActualEventsForDate(selectedDateYmd, events);
     }, [loadActualForDay, selectedDateYmd, setActualEventsForDate, userId]);
 
+  // Core subscription for user_places changes (always active for Core Values)
+  useEffect(() => {
+    if (!userId) return;
+    
+    const channel = supabase.channel(`tm-user-places-${userId}`);
+    
+    // Listen for user_places changes (Core Values) - ALWAYS active
+    channel.on(
+      "postgres_changes",
+      {
+        event: "*",
+        schema: "tm",
+        table: "user_places",
+        filter: `user_id=eq.${userId}`,
+      },
+      () => {
+        if (__DEV__) {
+          console.log("[Calendar] user_places changed, refreshing location blocks...");
+        }
+        // Refresh location blocks to pick up new Core Values
+        if (USE_NEW_LOCATION_PIPELINE) void refreshBlocks();
+        void refreshVerification();
+      },
+    );
+    
+    channel.subscribe();
+    return () => {
+      void channel.unsubscribe();
+    };
+  }, [userId, refreshBlocks, refreshVerification, USE_NEW_LOCATION_PIPELINE]);
+
+  // Optional subscriptions (gated by realTimeUpdates preference)
   useEffect(() => {
     if (!userId || !userPreferences.realTimeUpdates) return;
     const channel = supabase.channel(`tm-events-${userId}`);
@@ -523,21 +555,6 @@ export default function ComprehensiveCalendarScreen() {
         },
       );
     }
-    // Listen for user_places changes (location tagging)
-    channel.on(
-      "postgres_changes",
-      {
-        event: "*",
-        schema: "tm",
-        table: "user_places",
-        filter: `user_id=eq.${userId}`,
-      },
-      () => {
-        // Refresh location blocks to pick up new place labels
-        if (USE_NEW_LOCATION_PIPELINE) void refreshBlocks();
-        void refreshVerification();
-      },
-    );
     channel.subscribe();
     return () => {
       void channel.unsubscribe();
@@ -551,6 +568,7 @@ export default function ComprehensiveCalendarScreen() {
     setPlannedEventsForDate,
     userId,
     userPreferences.realTimeUpdates,
+    USE_NEW_LOCATION_PIPELINE,
   ]);
 
   const lastAlertRef = useRef<string>("");
