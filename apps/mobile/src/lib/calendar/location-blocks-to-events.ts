@@ -38,9 +38,9 @@ const VALUE_COLORS: Record<string, string> = {
  * Returns the color hex string if a value_label is set, otherwise null.
  */
 export function getBlockColor(block: LocationBlock): string | null {
-  const valueLabel = block.inferredPlace?.valueLabel;
+  const valueLabel = block.valueLabel ?? block.inferredPlace?.valueLabel;
   if (!valueLabel) return null;
-  return VALUE_COLORS[valueLabel] ?? null;
+  return VALUE_COLORS[valueLabel.toLowerCase()] ?? null;
 }
 
 // ============================================================================
@@ -195,10 +195,11 @@ function locationBlockToEvent(
     confidence: block.confidenceScore,
     place_label: block.locationLabel,
     place_id: block.inferredPlace?.geohash7 ?? null,
-    latitude: block.inferredPlace?.latitude ?? null,
-    longitude: block.inferredPlace?.longitude ?? null,
+    latitude: block.latitude ?? block.inferredPlace?.latitude ?? null,
+    longitude: block.longitude ?? block.inferredPlace?.longitude ?? null,
     fuzzy_location: block.isPlaceInferred,
-    value_label: block.inferredPlace?.valueLabel ?? null,
+    value_label: block.valueLabel ?? block.inferredPlace?.valueLabel ?? null,
+    value_subcategory: block.valueSubcategory ?? null,
     // App usage summary for session block display in template
     summary: block.apps.slice(0, 5).map((app) => ({
       label: app.displayName,

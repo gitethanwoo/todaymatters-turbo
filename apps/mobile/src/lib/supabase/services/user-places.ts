@@ -387,14 +387,27 @@ export async function upsertUserPlaceFromCoordinates(input: {
   });
 
   try {
-    const existing = await tmSchema()
+    // Check by geohash7 first (unique constraint is user_id + geohash7),
+    // then fall back to label match. This handles label renames correctly.
+    const existingByGeohash = await tmSchema()
       .from("user_places")
       .select(USER_PLACE_SELECT)
       .eq("user_id", input.userId)
-      .eq("label", input.label)
+      .eq("geohash7", geohash7)
       .maybeSingle();
 
-    if (existing.error) throw handleSupabaseError(existing.error);
+    if (existingByGeohash.error) throw handleSupabaseError(existingByGeohash.error);
+
+    let existing = existingByGeohash;
+    if (!existingByGeohash.data) {
+      existing = await tmSchema()
+        .from("user_places")
+        .select(USER_PLACE_SELECT)
+        .eq("user_id", input.userId)
+        .eq("label", input.label)
+        .maybeSingle();
+      if (existing.error) throw handleSupabaseError(existing.error);
+    }
 
     console.log("[upsertUserPlaceFromCoordinates] 🔍 EXISTING PLACE:", existing.data ? `Found (id: ${existing.data.id})` : "Not found");
 

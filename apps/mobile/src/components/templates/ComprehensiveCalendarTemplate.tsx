@@ -97,6 +97,43 @@ const CATEGORY_STYLES: Record<
   commute: { bg: "#F8FAFC", accent: "#94A3B8", text: "#64748B" },
 };
 
+const CORE_VALUE_DISPLAY: Record<string, string> = {
+  faith: "Faith",
+  family: "Family",
+  health: "Health",
+  work: "Work",
+  "personal-growth": "Growth",
+  finances: "Finance",
+};
+
+/** Map app label → emoji for visual scanning in location block subtitles. */
+const getAppEmoji = (label: string): string => {
+  const l = label.toLowerCase();
+  if (/chrome|safari|firefox|brave|browser|edge|opera/.test(l)) return "\u{1F310}"; // 🌐
+  if (/gmail|mail|outlook|email/.test(l)) return "\u{2709}\u{FE0F}"; // ✉️
+  if (/slack|teams|discord/.test(l)) return "\u{1F4AC}"; // 💬
+  if (/settings|preference/.test(l)) return "\u{2699}\u{FE0F}"; // ⚙️
+  if (/phone|dialer|call/.test(l)) return "\u{1F4DE}"; // 📞
+  if (/message|sms|imessage|whatsapp|telegram|signal/.test(l)) return "\u{1F4AC}"; // 💬
+  if (/calendar|gcal/.test(l)) return "\u{1F4C5}"; // 📅
+  if (/camera/.test(l)) return "\u{1F4F7}"; // 📷
+  if (/map|waze|navigation/.test(l)) return "\u{1F5FA}\u{FE0F}"; // 🗺️
+  if (/youtube/.test(l)) return "\u{25B6}\u{FE0F}"; // ▶️
+  if (/instagram|tiktok|twitter|facebook|snapchat|reddit|threads/.test(l)) return "\u{1F4F1}"; // 📱
+  if (/spotify|music|pandora|soundcloud/.test(l)) return "\u{1F3B5}"; // 🎵
+  if (/notes|keep|notion|evernote/.test(l)) return "\u{1F4DD}"; // 📝
+  if (/photos|gallery|album/.test(l)) return "\u{1F5BC}\u{FE0F}"; // 🖼️
+  if (/files|drive|dropbox/.test(l)) return "\u{1F4C1}"; // 📁
+  if (/kindle|books|reading/.test(l)) return "\u{1F4DA}"; // 📚
+  if (/fitness|health|strava/.test(l)) return "\u{1F4AA}"; // 💪
+  if (/netflix|hulu|disney|video|prime/.test(l)) return "\u{1F3AC}"; // 🎬
+  if (/zoom|facetime|meet/.test(l)) return "\u{1F4F9}"; // 📹
+  if (/launcher|home/.test(l)) return "\u{1F3E0}"; // 🏠
+  if (/clock|alarm|timer/.test(l)) return "\u{23F0}"; // ⏰
+  if (/uber|lyft/.test(l)) return "\u{1F697}"; // 🚗
+  return "\u{1F4F1}"; // 📱 default
+};
+
 // Helper to calculate position
 const getCurrentMinutes = () => {
   return new Date().getHours() * 60 + new Date().getMinutes();
@@ -223,18 +260,20 @@ const buildLocationBlockSubtitle = (event: CalendarEvent): string | null => {
   // Only handle location blocks and travel blocks from the new pipeline
   if (kind !== "location_block" && kind !== "travel") return null;
 
-  // Show top apps if available (same format as session blocks)
+  // Show top apps with emoji prefixes if available
   const summary = meta?.summary;
   if (summary && summary.length > 0) {
     return summary
       .slice(0, 3)
       .map((item) => {
+        const emoji = getAppEmoji(item.label);
         const mins = Math.round(item.seconds / 60);
-        return mins >= 60
-          ? `${item.label} ${Math.floor(mins / 60)}h${mins % 60 > 0 ? `${mins % 60}m` : ""}`
-          : `${item.label} ${mins}m`;
+        const dur = mins >= 60
+          ? `${Math.floor(mins / 60)}h${mins % 60 > 0 ? `${mins % 60}m` : ""}`
+          : `${mins}m`;
+        return `${emoji} ${dur}`;
       })
-      .join(" · ");
+      .join("  ");
   }
 
   // Fall back to the event description (activity inference)
@@ -304,6 +343,15 @@ const TimeEventBlock = ({
             ? 1
             : 0
     : 0;
+
+  // Location block tier sizing (only for location blocks)
+  const showLocationBadge = isLocationBlock && event.duration >= 20;
+  const showLocationSubtitle = isLocationBlock && event.duration >= 30;
+
+  // Computed display values for location blocks
+  const valueLabelDisplay = isLocationBlock && event.meta?.value_label
+    ? CORE_VALUE_DISPLAY[event.meta.value_label.toLowerCase()] ?? null
+    : null;
 
   const handlePress = () => {
     // unknown_gap events always open actual-adjust for full editing
@@ -417,11 +465,17 @@ const TimeEventBlock = ({
           {sessionSubtitle}
         </Text>
       )}
-      {/* Location block subtitle: top apps / inference description */}
-      {isLocationBlock && locationSubtitle && maxDescriptionLines > 0 && (
+      {/* Location block: Core Value badge (20min+) */}
+      {showLocationBadge && valueLabelDisplay && (
+        <View style={[locStyles.valueBadge, { backgroundColor: catStyles.accent }]}>
+          <Text style={locStyles.valueBadgeText}>{valueLabelDisplay}</Text>
+        </View>
+      )}
+      {/* Location block: emoji app subtitle (30min+) */}
+      {showLocationSubtitle && locationSubtitle && (
         <Text
-          numberOfLines={Math.min(maxDescriptionLines, 2)}
-          style={[styles.eventDescription, { color: catStyles.text, opacity: 0.8 }]}
+          numberOfLines={maxDescriptionLines >= 2 ? 2 : 1}
+          style={[locStyles.appSubtitle, { color: catStyles.text }]}
         >
           {locationSubtitle}
         </Text>
@@ -1276,5 +1330,28 @@ const styles = StyleSheet.create({
     height: 2,
     backgroundColor: COLORS.red,
     borderRadius: 1,
+  },
+});
+
+const locStyles = StyleSheet.create({
+  valueBadge: {
+    alignSelf: "flex-start",
+    paddingHorizontal: 5,
+    paddingVertical: 1.5,
+    borderRadius: 4,
+    marginTop: 3,
+  },
+  valueBadgeText: {
+    fontSize: 8,
+    fontWeight: "800",
+    color: "#FFFFFF",
+    letterSpacing: 0.3,
+  },
+  appSubtitle: {
+    fontSize: 11,
+    fontWeight: "500",
+    opacity: 0.75,
+    marginTop: 3,
+    letterSpacing: 0.2,
   },
 });

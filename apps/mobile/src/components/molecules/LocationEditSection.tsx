@@ -97,6 +97,8 @@ export interface LocationEditSectionProps {
   setSelectedSubcategoryId?: (subcategoryId: string | null) => void;
   /** Core categories (unused, for interface compatibility) */
   coreCategories?: unknown;
+  /** If true, hide the detection radius section */
+  hideDetectionRadius?: boolean;
 }
 
 // ============================================================================
@@ -199,6 +201,7 @@ export const LocationEditSection = ({
   onCategoryChange,
   onRadiusChange,
   hideAlwaysUseToggle,
+  hideDetectionRadius,
   coreValues = [],
   selectedCoreValueId: selectedCoreValueIdProp,
   selectedValueId,
@@ -893,7 +896,7 @@ export const LocationEditSection = ({
       {/* ================================================================
           3. "Always use this name" Toggle
           ================================================================ */}
-      {!hideAlwaysUseToggle && geohash7 != null && (
+      {!hideAlwaysUseToggle && (geohash7 != null || (latitude != null && longitude != null)) && (
         <View style={styles.section}>
           <View style={styles.toggleCard}>
             <View style={styles.toggleRow}>
@@ -1010,7 +1013,7 @@ export const LocationEditSection = ({
       {/* ================================================================
           5. Radius Toggle
           ================================================================ */}
-      {alwaysUse && (
+      {alwaysUse && !hideDetectionRadius && (
         <View style={styles.section}>
           <Text style={styles.sectionLabel}>DETECTION RADIUS</Text>
           <ScrollView

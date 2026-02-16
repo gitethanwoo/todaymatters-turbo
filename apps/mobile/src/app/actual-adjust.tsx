@@ -4,7 +4,7 @@ import { Alert } from "react-native";
 import { ActualAdjustTemplate } from "@/components/templates/ActualAdjustTemplate";
 import type {
   Big3Priorities,
-  PlaceLabelInfo,
+  LocationEditConfig,
 } from "@/components/templates/ActualAdjustTemplate";
 import { TimePickerModal } from "@/components/organisms";
 import { useCalendarEventsSync } from "@/lib/supabase/hooks/use-calendar-events-sync";
@@ -19,19 +19,14 @@ import {
 } from "@/lib/calendar/local-time";
 import { getReadableAppName } from "@/lib/app-names";
 import { applyUserAppCategoryFeedback } from "@/lib/supabase/services/user-app-categories";
-import { fetchActivityCategories } from "@/lib/supabase/services/activity-categories";
-import type { ActivityCategory } from "@/lib/supabase/services/activity-categories";
 import {
   fetchBig3ForDate,
   upsertBig3ForDate,
 } from "@/lib/supabase/services/daily-big3";
 import {
   fetchUserPlaceByLabel,
-  fetchLocationSamplesForRange,
-  upsertUserPlaceFromSamples,
   upsertUserPlaceFromCoordinates,
 } from "@/lib/supabase/services/user-places";
-import type { CategoryPath } from "@/components/molecules/HierarchicalCategoryPicker";
 import {
   useAppCategoryOverridesStore,
   useAuthStore,
@@ -493,9 +488,6 @@ export default function ActualAdjustScreen() {
     reason?: string;
   } | null>(null);
   const [isSaving, setIsSaving] = useState(false);
-  const [activityCategories, setActivityCategories] = useState<
-    ActivityCategory[]
-  >([]);
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(
     event.meta?.category_id ?? null,
   );
@@ -505,8 +497,14 @@ export default function ActualAdjustScreen() {
   const [big3Priorities, setBig3Priorities] = useState<Big3Priorities | null>(
     null,
   );
-  const [hasExistingPlaceLabel, setHasExistingPlaceLabel] = useState(false);
-  const [isSavingPlace, setIsSavingPlace] = useState(false);
+
+  // Location edit state
+  const [editableLocationLabel, setEditableLocationLabel] = useState("");
+  const [locationAlwaysUse, setLocationAlwaysUse] = useState(false);
+  const [locationPlaceCategory, setLocationPlaceCategory] = useState<
+    string | null
+  >(null);
+  const [locationRadius, setLocationRadius] = useState(100);
 
   useEffect(() => {
     setTitleInput(event.title || "Actual");
@@ -531,26 +529,6 @@ export default function ActualAdjustScreen() {
         : null,
     );
   }, [event.duration, event.meta, event.startMinutes, event.title]);
-
-  // Load user's hierarchical activity categories on mount
-  useEffect(() => {
-    if (!userId) return;
-    let cancelled = false;
-    fetchActivityCategories(userId)
-      .then((cats) => {
-        if (!cancelled) setActivityCategories(cats);
-      })
-      .catch((err) => {
-        if (__DEV__)
-          console.warn(
-            "[ActualAdjust] Failed to load activity categories:",
-            err,
-          );
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [userId]);
 
   // Load today's Big 3 priorities if Big 3 is enabled
   useEffect(() => {
@@ -587,13 +565,23 @@ export default function ActualAdjustScreen() {
   const locationLabel = hasLocationCoordinates
     ? event.meta?.place_label || "Unknown Location"
     : event.meta?.evidence?.locationLabel ?? null;
-    
+
+  // Initialize editable location label from meta
+  useEffect(() => {
+    if (locationLabel) {
+      setEditableLocationLabel(locationLabel);
+    }
+  }, [locationLabel]);
+
+  // Check if place already exists in user_places (for "always use" default)
   useEffect(() => {
     if (!userId || !locationLabel || !hasLocationCoordinates) return;
     let cancelled = false;
     fetchUserPlaceByLabel(userId, locationLabel)
       .then((place) => {
-        if (!cancelled) setHasExistingPlaceLabel(place !== null);
+        if (!cancelled && place) {
+          setLocationAlwaysUse(true);
+        }
       })
       .catch((err) => {
         if (__DEV__)
@@ -603,13 +591,6 @@ export default function ActualAdjustScreen() {
       cancelled = true;
     };
   }, [userId, locationLabel, hasLocationCoordinates]);
-
-  const handleSelectActivityCategory = useCallback(
-    (categoryId: string, _path: CategoryPath) => {
-      setSelectedCategoryId(categoryId);
-    },
-    [],
-  );
 
   const handleSelectBig3Priority = useCallback((priority: 1 | 2 | 3 | null) => {
     setBig3Priority(priority);
@@ -639,88 +620,34 @@ export default function ActualAdjustScreen() {
     [userId, selectedDateYmd],
   );
 
-  const handleSavePlaceLabel = useCallback(
-    async (label: string, categoryId: string | null) => {
-      if (!userId) return;
-      setIsSavingPlace(true);
-      try {
-        // Compute ISO time range for this event to fetch location samples
-        const start = ymdMinutesToLocalDate(selectedDateYmd, startMinutes);
-        const end = new Date(start);
-        end.setMinutes(end.getMinutes() + durationMinutes);
-        const samples = await fetchLocationSamplesForRange(
-          userId,
-          formatLocalIso(start),
-          formatLocalIso(end),
-          200,
-        );
-        if (samples.length === 0) {
-          if (hasLocationCoordinates) {
-            await upsertUserPlaceFromCoordinates({
-              userId,
-              label,
-              category: null,
-              categoryId,
-              latitude: event.meta?.latitude as number,
-              longitude: event.meta?.longitude as number,
-            });
-            setHasExistingPlaceLabel(true);
-            Alert.alert(
-              "Place labeled",
-              `"${label}" has been saved. Future visits will auto-tag.`,
-            );
-            return;
-          }
-          Alert.alert(
-            "No location data",
-            "We could not find location samples for this time block. The place cannot be labeled without GPS data.",
-          );
-          setIsSavingPlace(false);
-          return;
-        }
-        await upsertUserPlaceFromSamples({
-          userId,
-          label,
-          category: null,
-          categoryId,
-          samples,
-        });
-        setHasExistingPlaceLabel(true);
-        Alert.alert(
-          "Place labeled",
-          `"${label}" has been saved. Future visits will auto-tag.`,
-        );
-      } catch (err) {
-        console.warn("[ActualAdjust] Failed to save place label:", err);
-        Alert.alert(
-          "Save failed",
-          err instanceof Error
-            ? err.message
-            : "Could not save the place label. Please try again.",
-        );
-      } finally {
-        setIsSavingPlace(false);
-      }
-    },
-    [
-      userId,
-      selectedDateYmd,
-      startMinutes,
-      durationMinutes,
-      hasLocationCoordinates,
-      event.meta?.latitude,
-      event.meta?.longitude,
-    ],
-  );
-
-  const placeLabelInfo = useMemo<PlaceLabelInfo | null>(() => {
-    if (!locationLabel) return null;
+  // Build location edit config for the template (when location data is available)
+  const locationEditConfig = useMemo<LocationEditConfig | null>(() => {
+    if (!locationLabel || !userId) return null;
     return {
-      locationLabel,
-      hasExistingLabel: hasExistingPlaceLabel,
-      isSavingPlace,
+      currentLabel: editableLocationLabel || locationLabel,
+      geohash7: (event.meta as any)?.geohash7 ?? null,
+      latitude:
+        typeof event.meta?.latitude === "number" ? event.meta.latitude : null,
+      longitude:
+        typeof event.meta?.longitude === "number" ? event.meta.longitude : null,
+      userId,
+      alwaysUse: locationAlwaysUse,
+      selectedPlaceCategory: locationPlaceCategory,
+      selectedRadius: locationRadius,
+      onLabelChange: setEditableLocationLabel,
+      onAlwaysUseChange: setLocationAlwaysUse,
+      onPlaceCategoryChange: setLocationPlaceCategory,
+      onRadiusChange: setLocationRadius,
     };
-  }, [locationLabel, hasExistingPlaceLabel, isSavingPlace]);
+  }, [
+    locationLabel,
+    userId,
+    editableLocationLabel,
+    event.meta,
+    locationAlwaysUse,
+    locationPlaceCategory,
+    locationRadius,
+  ]);
 
   const coreValueOptions = useMemo(() => {
     const selected = coreValues
@@ -980,18 +907,18 @@ export default function ActualAdjustScreen() {
 
       // Check if this is a location block (handle specially)
       const isLocationBlock = params.id?.startsWith('lb:');
-      
+
       if (isLocationBlock) {
         // Location blocks are derived from GPS, not database events
-        // Save Core Value to user_places if provided
-        if (selectedCoreValueLabel && userId && event.meta?.latitude != null && event.meta?.longitude != null) {
+        // Save to user_places with location edit data
+        if (userId && event.meta?.latitude != null && event.meta?.longitude != null) {
           await upsertUserPlaceFromCoordinates({
             userId,
-            label: event.location || event.title || "Location",
+            label: editableLocationLabel || event.location || event.title || "Location",
             latitude: event.meta.latitude as number,
             longitude: event.meta.longitude as number,
-            category: null,
-            radiusMeters: 100,
+            category: locationPlaceCategory ?? null,
+            radiusMeters: locationRadius,
             valueLabel: selectedCoreValueLabel,
             valueSubcategory: selectedSubcategoryLabel,
           });
@@ -1030,6 +957,30 @@ export default function ActualAdjustScreen() {
           meta,
         });
         updateActualEvent(updated, selectedDateYmd);
+      }
+
+      // Save place to user_places if "always use" was toggled on and we have coordinates
+      if (
+        locationAlwaysUse &&
+        userId &&
+        hasLocationCoordinates &&
+        event.meta?.latitude != null &&
+        event.meta?.longitude != null
+      ) {
+        try {
+          await upsertUserPlaceFromCoordinates({
+            userId,
+            label: editableLocationLabel || locationLabel || "Location",
+            latitude: event.meta.latitude as number,
+            longitude: event.meta.longitude as number,
+            category: locationPlaceCategory ?? null,
+            radiusMeters: locationRadius,
+            valueLabel: selectedCoreValueLabel,
+            valueSubcategory: selectedSubcategoryLabel,
+          });
+        } catch (err) {
+          if (__DEV__) console.warn("[ActualAdjust] Failed to save place:", err);
+        }
       }
 
       if (
@@ -1095,6 +1046,12 @@ export default function ActualAdjustScreen() {
     suggestion,
     updateActual,
     updateActualEvent,
+    editableLocationLabel,
+    locationLabel,
+    locationAlwaysUse,
+    locationPlaceCategory,
+    locationRadius,
+    hasLocationCoordinates,
   ]);
 
   return (
@@ -1124,11 +1081,7 @@ export default function ActualAdjustScreen() {
         evidenceRows={evidenceRows}
         suggestion={suggestion}
         isSaving={isSaving}
-        activityCategories={activityCategories}
-        selectedCategoryId={selectedCategoryId}
-        onSelectActivityCategory={handleSelectActivityCategory}
-        placeLabelInfo={placeLabelInfo}
-        onSavePlaceLabel={handleSavePlaceLabel}
+        locationEditConfig={locationEditConfig}
         onCancel={() => router.back()}
         onSave={handleSave}
         onSplit={() => {

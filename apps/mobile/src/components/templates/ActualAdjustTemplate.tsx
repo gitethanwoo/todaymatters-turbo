@@ -6,12 +6,8 @@ import {
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { Target, Plus } from "lucide-react-native";
 import type { EventCategory } from "@/stores";
-import type { ActivityCategory } from "@/lib/supabase/services/activity-categories";
-import {
-  HierarchicalCategoryPicker,
-  Big3InputModal,
-} from "@/components/molecules";
-import type { CategoryPath } from "@/components/molecules/HierarchicalCategoryPicker";
+import { Big3InputModal } from "@/components/molecules";
+import { LocationEditSection } from "@/components/molecules/LocationEditSection";
 
 export interface ActualAdjustSuggestion {
   category: EventCategory;
@@ -28,14 +24,20 @@ export interface Big3Priorities {
   priority_3: string;
 }
 
-/** Place label state passed from the screen to the template */
-export interface PlaceLabelInfo {
-  /** The location label from evidence (e.g., "Starbucks", "Office") */
-  locationLabel: string;
-  /** Whether this place already has a user-defined label in user_places */
-  hasExistingLabel: boolean;
-  /** Whether the place label form is saving */
-  isSavingPlace: boolean;
+/** Location edit config — wires LocationEditSection into the template */
+export interface LocationEditConfig {
+  currentLabel: string;
+  geohash7: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  userId: string;
+  alwaysUse: boolean;
+  selectedPlaceCategory: string | null;
+  selectedRadius: number;
+  onLabelChange: (label: string) => void;
+  onAlwaysUseChange: (value: boolean) => void;
+  onPlaceCategoryChange: (category: string | null) => void;
+  onRadiusChange: (radius: number) => void;
 }
 
 export interface ActualAdjustTemplateProps {
@@ -65,16 +67,8 @@ export interface ActualAdjustTemplateProps {
   evidenceRows?: Array<{ label: string; value: string }>;
   suggestion?: ActualAdjustSuggestion | null;
   isSaving: boolean;
-  /** Hierarchical activity categories (flat list from Supabase) */
-  activityCategories?: ActivityCategory[];
-  /** Currently selected hierarchical category id */
-  selectedCategoryId?: string | null;
-  /** Called when user selects a hierarchical category */
-  onSelectActivityCategory?: (categoryId: string, path: CategoryPath) => void;
-  /** Place labeling info — shown when event has location evidence */
-  placeLabelInfo?: PlaceLabelInfo | null;
-  /** Called when user saves a place label */
-  onSavePlaceLabel?: (label: string, categoryId: string | null) => void;
+  /** Location edit config — when provided, shows LocationEditSection (with core values inside) instead of standalone sections */
+  locationEditConfig?: LocationEditConfig | null;
   onCancel: () => void;
   onSave: () => void;
   onSplit?: () => void;
@@ -222,133 +216,6 @@ const Big3Section = ({
   );
 };
 
-// ---------------------------------------------------------------------------
-// Place Label Section — label this place with name + category
-// ---------------------------------------------------------------------------
-
-interface PlaceLabelSectionProps {
-  placeLabelInfo: PlaceLabelInfo;
-  activityCategories?: ActivityCategory[];
-  onSavePlaceLabel: (label: string, categoryId: string | null) => void;
-}
-
-const PlaceLabelSection = ({
-  placeLabelInfo,
-  activityCategories,
-  onSavePlaceLabel,
-}: PlaceLabelSectionProps) => {
-  const [isExpanded, setIsExpanded] = useState(false);
-  const [placeName, setPlaceName] = useState(placeLabelInfo.locationLabel);
-  const [placeCategoryId, setPlaceCategoryId] = useState<string | null>(null);
-
-  const buttonLabel = placeLabelInfo.hasExistingLabel
-    ? "Edit place label"
-    : "Label this place";
-
-  if (!isExpanded) {
-    return (
-      <View className="mt-4 rounded-2xl border border-[#E5E7EB] bg-white px-4 py-4">
-        <View className="flex-row items-center justify-between">
-          <View className="flex-1">
-            <Text className="text-[13px] font-semibold text-[#111827]">
-              {placeLabelInfo.locationLabel}
-            </Text>
-            <Text className="mt-1 text-[12px] text-[#64748B]">
-              {placeLabelInfo.hasExistingLabel
-                ? "This place has a label. Tap to edit."
-                : "Label this place so future visits auto-tag correctly."}
-            </Text>
-          </View>
-          <Pressable
-            onPress={() => setIsExpanded(true)}
-            className="ml-3 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2"
-            style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
-          >
-            <Text className="text-[12px] font-semibold text-[#2563EB]">
-              {buttonLabel}
-            </Text>
-          </Pressable>
-        </View>
-      </View>
-    );
-  }
-
-  return (
-    <View className="mt-4 rounded-2xl border border-[#E5E7EB] bg-white px-4 py-4">
-      <Text className="text-[13px] font-semibold text-[#111827]">
-        {buttonLabel}
-      </Text>
-      <Text className="mt-1 text-[12px] text-[#64748B]">
-        Name this place and assign a category. Future visits will be
-        auto-tagged.
-      </Text>
-
-      <View className="mt-3">
-        <Text className="text-[11px] font-semibold text-[#64748B]">
-          Place name
-        </Text>
-        <TextInput
-          value={placeName}
-          onChangeText={setPlaceName}
-          placeholder="e.g., Home, Office, Gym"
-          placeholderTextColor="#94A3B8"
-          className="mt-1 rounded-lg border border-[#E5E7EB] px-3 py-2 text-[13px] text-[#111827]"
-          autoCapitalize="words"
-          returnKeyType="done"
-        />
-      </View>
-
-      {activityCategories && activityCategories.length > 0 && (
-        <View className="mt-3">
-          <Text className="text-[11px] font-semibold text-[#64748B]">
-            Category
-          </Text>
-          <View className="mt-1 max-h-[200px] rounded-xl border border-[#E5E7EB] px-2 py-2">
-            <HierarchicalCategoryPicker
-              categories={activityCategories}
-              selectedCategoryId={placeCategoryId}
-              onSelect={(categoryId) => setPlaceCategoryId(categoryId)}
-            />
-          </View>
-        </View>
-      )}
-
-      <View className="mt-3 flex-row gap-2">
-        <Pressable
-          onPress={() => {
-            if (placeName.trim()) {
-              onSavePlaceLabel(placeName.trim(), placeCategoryId);
-            }
-          }}
-          disabled={!placeName.trim() || placeLabelInfo.isSavingPlace}
-          className="rounded-full bg-[#2563EB] px-4 py-2"
-          style={({ pressed }) => ({
-            opacity:
-              !placeName.trim() || placeLabelInfo.isSavingPlace
-                ? 0.4
-                : pressed
-                  ? 0.7
-                  : 1,
-          })}
-        >
-          <Text className="text-[12px] font-semibold text-white">
-            {placeLabelInfo.isSavingPlace ? "Saving…" : "Save label"}
-          </Text>
-        </Pressable>
-        <Pressable
-          onPress={() => setIsExpanded(false)}
-          className="rounded-full border border-[#E2E8F0] px-4 py-2"
-          style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
-        >
-          <Text className="text-[12px] font-semibold text-[#64748B]">
-            Cancel
-          </Text>
-        </Pressable>
-      </View>
-    </View>
-  );
-};
-
 export const ActualAdjustTemplate = ({
   title,
   titleValue,
@@ -373,11 +240,7 @@ export const ActualAdjustTemplate = ({
   evidenceRows = [],
   suggestion,
   isSaving,
-  activityCategories,
-  selectedCategoryId,
-  onSelectActivityCategory,
-  placeLabelInfo,
-  onSavePlaceLabel,
+  locationEditConfig,
   onCancel,
   onSave,
   onSplit,
@@ -506,87 +369,108 @@ export const ActualAdjustTemplate = ({
           />
         )}
 
-        {placeLabelInfo && onSavePlaceLabel && (
-          <PlaceLabelSection
-            placeLabelInfo={placeLabelInfo}
-            activityCategories={activityCategories}
-            onSavePlaceLabel={onSavePlaceLabel}
-          />
+        {locationEditConfig ? (
+          <View className="mt-4">
+            <LocationEditSection
+              currentLabel={locationEditConfig.currentLabel}
+              geohash7={locationEditConfig.geohash7}
+              latitude={locationEditConfig.latitude}
+              longitude={locationEditConfig.longitude}
+              userId={locationEditConfig.userId}
+              alwaysUse={locationEditConfig.alwaysUse}
+              selectedCategory={locationEditConfig.selectedPlaceCategory}
+              selectedRadius={locationEditConfig.selectedRadius}
+              onLabelChange={locationEditConfig.onLabelChange}
+              onAlwaysUseChange={locationEditConfig.onAlwaysUseChange}
+              onCategoryChange={locationEditConfig.onPlaceCategoryChange}
+              onRadiusChange={locationEditConfig.onRadiusChange}
+              hideDetectionRadius
+              hideAlwaysUseToggle
+              coreValues={coreValues}
+              selectedCoreValueId={selectedCoreValueId}
+              onCoreValueChange={onSelectCoreValue}
+              coreSubcategories={coreSubcategories}
+              selectedSubcategoryId={selectedSubcategoryId}
+              onSubcategoryChange={onSelectSubcategory}
+            />
+          </View>
+        ) : (
+          <>
+            <View className="mt-6">
+              <Text className="text-[12px] font-semibold text-[#94A3B8]">
+                CORE VALUES
+              </Text>
+              <View className="mt-3 flex-row flex-wrap gap-2">
+                {coreValues.length === 0 && (
+                  <Text className="text-[12px] text-[#94A3B8]">
+                    No core values found
+                  </Text>
+                )}
+                {coreValues.map((value) => {
+                  const isSelected = selectedCoreValueId === value.id;
+                  return (
+                    <Pressable
+                      key={value.id}
+                      onPress={() => onSelectCoreValue(value.id)}
+                      className={`rounded-full border px-4 py-2 ${
+                        isSelected
+                          ? "border-[#2563EB] bg-[#DBEAFE]"
+                          : "border-[#E2E8F0] bg-white"
+                      }`}
+                      style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1 })}
+                    >
+                      <Text
+                        className={`text-[12px] font-semibold ${
+                          isSelected ? "text-[#1D4ED8]" : "text-[#64748B]"
+                        }`}
+                      >
+                        {value.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            <View className="mt-6">
+              <Text className="text-[12px] font-semibold text-[#94A3B8]">
+                SUBCATEGORIES
+              </Text>
+              <View className="mt-3 flex-row flex-wrap gap-2">
+                {coreSubcategories.length === 0 && (
+                  <Text className="text-[12px] text-[#94A3B8]">
+                    No subcategories found
+                  </Text>
+                )}
+                {coreSubcategories.map((subcategory) => {
+                  const isSelected = selectedSubcategoryId === subcategory.id;
+                  return (
+                    <Pressable
+                      key={subcategory.id}
+                      onPress={() =>
+                        onSelectSubcategory(isSelected ? null : subcategory.id)
+                      }
+                      className={`rounded-full border px-4 py-2 ${
+                        isSelected
+                          ? "border-[#2563EB] bg-[#DBEAFE]"
+                          : "border-[#E2E8F0] bg-white"
+                      }`}
+                      style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1 })}
+                    >
+                      <Text
+                        className={`text-[12px] font-semibold ${
+                          isSelected ? "text-[#1D4ED8]" : "text-[#64748B]"
+                        }`}
+                      >
+                        {subcategory.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+          </>
         )}
-
-        <View className="mt-6">
-          <Text className="text-[12px] font-semibold text-[#94A3B8]">
-            CORE VALUES
-          </Text>
-          <View className="mt-3 flex-row flex-wrap gap-2">
-            {coreValues.length === 0 && (
-              <Text className="text-[12px] text-[#94A3B8]">
-                No core values found
-              </Text>
-            )}
-            {coreValues.map((value) => {
-              const isSelected = selectedCoreValueId === value.id;
-              return (
-                <Pressable
-                  key={value.id}
-                  onPress={() => onSelectCoreValue(value.id)}
-                  className={`rounded-full border px-4 py-2 ${
-                    isSelected
-                      ? "border-[#2563EB] bg-[#DBEAFE]"
-                      : "border-[#E2E8F0] bg-white"
-                  }`}
-                  style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1 })}
-                >
-                  <Text
-                    className={`text-[12px] font-semibold ${
-                      isSelected ? "text-[#1D4ED8]" : "text-[#64748B]"
-                    }`}
-                  >
-                    {value.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        </View>
-
-        <View className="mt-6">
-          <Text className="text-[12px] font-semibold text-[#94A3B8]">
-            SUBCATEGORIES
-          </Text>
-          <View className="mt-3 flex-row flex-wrap gap-2">
-            {coreSubcategories.length === 0 && (
-              <Text className="text-[12px] text-[#94A3B8]">
-                No subcategories found
-              </Text>
-            )}
-            {coreSubcategories.map((subcategory) => {
-              const isSelected = selectedSubcategoryId === subcategory.id;
-              return (
-                <Pressable
-                  key={subcategory.id}
-                  onPress={() =>
-                    onSelectSubcategory(isSelected ? null : subcategory.id)
-                  }
-                  className={`rounded-full border px-4 py-2 ${
-                    isSelected
-                      ? "border-[#2563EB] bg-[#DBEAFE]"
-                      : "border-[#E2E8F0] bg-white"
-                  }`}
-                  style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1 })}
-                >
-                  <Text
-                    className={`text-[12px] font-semibold ${
-                      isSelected ? "text-[#1D4ED8]" : "text-[#64748B]"
-                    }`}
-                  >
-                    {subcategory.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        </View>
 
         <View className="mt-6">
           <Text className="text-[12px] font-semibold text-[#94A3B8]">
