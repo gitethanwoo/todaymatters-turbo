@@ -24,6 +24,9 @@ import { useAuthStore } from "@/stores";
 const SHOULD_USE_TRANSISTOR_LOCATION =
   process.env.EXPO_PUBLIC_USE_TRANSISTOR_LOCATION === "true";
 
+const TRANSISTOR_ANDROID_LICENSE = 
+  process.env.EXPO_PUBLIC_TRANSISTOR_LICENSE_ANDROID ?? "";
+
 let transistorReady = false;
 let transistorLocationSubscription: Subscription | null = null;
 let transistorActivitySubscription: Subscription | null = null;
@@ -152,9 +155,12 @@ async function ensureTransistorReadyAsync(
   if (transistorReady) return;
 
   const BG = BackgroundGeolocation as any;
+  
   console.log("📍 [transistor] Calling ready()... has ready:", typeof BG.ready);
+  console.log("📍 [transistor] Android license present:", !!TRANSISTOR_ANDROID_LICENSE, "length:", TRANSISTOR_ANDROID_LICENSE.length);
+  
   try {
-    await BG.ready({
+    const config: any = {
       reset: false,
       desiredAccuracy: BG.DesiredAccuracy?.Medium ?? 10,
       distanceFilter: 50,
@@ -168,7 +174,20 @@ async function ensureTransistorReadyAsync(
         text: "Used to build an hour-by-hour view of your day for schedule comparison.",
         color: "#2563EB",
       },
-    });
+    };
+    
+    // Android requires license in authorization config (iOS uses Info.plist)
+    if (TRANSISTOR_ANDROID_LICENSE && TRANSISTOR_ANDROID_LICENSE.trim().length > 0 && TRANSISTOR_ANDROID_LICENSE !== 'UNDEFINED') {
+      config.authorization = {
+        strategy: "JWT",
+        accessToken: TRANSISTOR_ANDROID_LICENSE,
+      };
+      console.log("📍 [transistor] ✅ Authorization config added with license");
+    } else {
+      console.warn("📍 [transistor] ⚠️ No valid Android license found - SDK may fail!");
+    }
+    
+    await BG.ready(config);
     console.log("📍 [transistor] ready() succeeded ✅");
   } catch (readyErr) {
     console.error("📍 [transistor] ready() FAILED:", readyErr instanceof Error ? readyErr.message : String(readyErr));
