@@ -88,8 +88,8 @@ importers:
         specifier: ^137.0.2
         version: 137.0.2(react-native@0.81.4(@babel/core@7.28.5)(@types/react@19.1.17)(react@19.1.0))
       '@maniac-tech/react-native-expo-read-sms':
-        specifier: 9.0.2-alpha
-        version: 9.0.2-alpha(react-native@0.81.4(@babel/core@7.28.5)(@types/react@19.1.17)(react@19.1.0))
+        specifier: 8.0.2-alpha
+        version: 8.0.2-alpha(react-native@0.81.4(@babel/core@7.28.5)(@types/react@19.1.17)(react@19.1.0))
       '@react-native-async-storage/async-storage':
         specifier: ^2.2.0
         version: 2.2.0(react-native@0.81.4(@babel/core@7.28.5)(@types/react@19.1.17)(react@19.1.0))
@@ -1254,10 +1254,10 @@ packages:
       react: '*'
       react-native: '*'
 
-  '@maniac-tech/react-native-expo-read-sms@9.0.2-alpha':
-    resolution: {integrity: sha512-KHZwlwLR9O76WfiZEaHO50fioKJKiHbrlD/rTQy7mUdVdRfm6ikp+en2MxZow3gO1dIZAReyWwdyiAekE/tXUQ==}
+  '@maniac-tech/react-native-expo-read-sms@8.0.2-alpha':
+    resolution: {integrity: sha512-XMjCAr490wwaI+wZz43gxbZYXC7PGTd92dfUHxujjF1GS2C62p4Om49PiZJugGN2KGJH5R0y3DTeCNXZMJFdMQ==}
     peerDependencies:
-      react-native: '*'
+      react-native: 0.74.3
 
   '@next/env@14.2.5':
     resolution: {integrity: sha512-/zZGkrTOsraVfYjGP8uM0p6r0BDT6xWpkjdVbcz66PJVSpwXX3yNiRycxAuDfBKGWBrZBXRuK/YVlkNgxHGwmA==}
@@ -7478,7 +7478,7 @@ snapshots:
       - react-dom
       - tslib
 
-  '@maniac-tech/react-native-expo-read-sms@9.0.2-alpha(react-native@0.81.4(@babel/core@7.28.5)(@types/react@19.1.17)(react@19.1.0))':
+  '@maniac-tech/react-native-expo-read-sms@8.0.2-alpha(react-native@0.81.4(@babel/core@7.28.5)(@types/react@19.1.17)(react@19.1.0))':
     dependencies:
       react-native: 0.81.4(@babel/core@7.28.5)(@types/react@19.1.17)(react@19.1.0)
 
