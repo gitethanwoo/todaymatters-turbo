@@ -5,5 +5,10 @@
   "ios": {
     "bundleIdentifier": "com.colezer8.todaymattersturbo",
     "appleTeamId": "XUF36G5828"
+  },
+  "extra": {
+    "eas": {
+      "projectId": "19bd13d2-e1b0-44ae-9c28-af463acba6bd"
+    }
   }
 }

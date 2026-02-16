@@ -24,9 +24,6 @@ import { useAuthStore } from "@/stores";
 const SHOULD_USE_TRANSISTOR_LOCATION =
   process.env.EXPO_PUBLIC_USE_TRANSISTOR_LOCATION === "true";
 
-const TRANSISTOR_ANDROID_LICENSE = 
-  process.env.EXPO_PUBLIC_TRANSISTOR_LICENSE_ANDROID ?? "";
-
 let transistorReady = false;
 let transistorLocationSubscription: Subscription | null = null;
 let transistorActivitySubscription: Subscription | null = null;
@@ -157,8 +154,7 @@ async function ensureTransistorReadyAsync(
   const BG = BackgroundGeolocation as any;
   
   console.log("📍 [transistor] Calling ready()... has ready:", typeof BG.ready);
-  console.log("📍 [transistor] Android license present:", !!TRANSISTOR_ANDROID_LICENSE, "length:", TRANSISTOR_ANDROID_LICENSE.length);
-  
+
   try {
     const config: any = {
       reset: false,
@@ -176,17 +172,11 @@ async function ensureTransistorReadyAsync(
       },
     };
     
-    // Android requires license in authorization config (iOS uses Info.plist)
-    if (TRANSISTOR_ANDROID_LICENSE && TRANSISTOR_ANDROID_LICENSE.trim().length > 0 && TRANSISTOR_ANDROID_LICENSE !== 'UNDEFINED') {
-      config.authorization = {
-        strategy: "JWT",
-        accessToken: TRANSISTOR_ANDROID_LICENSE,
-      };
-      console.log("📍 [transistor] ✅ Authorization config added with license");
-    } else {
-      console.warn("📍 [transistor] ⚠️ No valid Android license found - SDK may fail!");
-    }
-    
+    // Android license is read from AndroidManifest.xml meta-data
+    // (com.transistorsoft.locationmanager.license), injected at prebuild time
+    // by the react-native-background-geolocation Expo plugin. No need to pass
+    // it in the JS config — the native SDK picks it up automatically.
+
     await BG.ready(config);
     console.log("📍 [transistor] ready() succeeded ✅");
   } catch (readyErr) {
