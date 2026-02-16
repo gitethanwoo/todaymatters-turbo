@@ -339,6 +339,10 @@ function buildBlockFromSegments(
   const blockLat = first.locationLat ?? null;
   const blockLng = first.locationLng ?? null;
 
+  // -- Core value from overlapping summaries --
+  const valueLabel = overlappingSummaries.find((s) => s.valueLabel)?.valueLabel ?? null;
+  const valueSubcategory = overlappingSummaries.find((s) => s.valueSubcategory)?.valueSubcategory ?? null;
+
   return {
     id: first.id,
     type: blockType,
@@ -366,6 +370,8 @@ function buildBlockFromSegments(
     placeAlternatives,
     latitude: blockLat,
     longitude: blockLng,
+    valueLabel,
+    valueSubcategory,
   };
 }
 
@@ -697,6 +703,10 @@ function buildBlock(group: EnrichedSummary[]): LocationBlock {
   const hasUserFeedback = group.some((s) => !!s.userFeedback);
   const isLocked = group.some((s) => !!s.lockedAt);
 
+  // -- Core value from group --
+  const valueLabel = group.find((s) => s.valueLabel)?.valueLabel ?? null;
+  const valueSubcategory = group.find((s) => s.valueSubcategory)?.valueSubcategory ?? null;
+
   return {
     id: first.id,
     type: blockType,
@@ -721,6 +731,8 @@ function buildBlock(group: EnrichedSummary[]): LocationBlock {
     summaryIds,
     hasUserFeedback,
     isLocked,
+    valueLabel,
+    valueSubcategory,
   };
 }
 
@@ -1228,5 +1240,8 @@ function createCarriedForwardBlock(
     longitude: sourceBlock.longitude,
     // Mark as carried forward for UI/debugging
     isCarriedForward: true,
+    // Inherit Core Value from source block
+    valueLabel: sourceBlock.valueLabel,
+    valueSubcategory: sourceBlock.valueSubcategory,
   };
 }

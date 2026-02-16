@@ -43,7 +43,8 @@ import {
 } from "@/lib/supabase/services/calendar-events";
 import { formatLocalIso } from "@/lib/calendar/local-time";
 import { saveLocationLabel, getLocationLabels, type LocationLabelEntry } from "@/lib/supabase/services/location-labels";
-import { useAuthStore } from "@/stores";
+import { upsertUserPlaceFromCoordinates } from "@/lib/supabase/services/user-places";
+import { useAuthStore, useOnboardingStore } from "@/stores";
 import type { ScheduledEvent } from "@/stores";
 import type { TimelineEvent } from "@/lib/types/timeline-event";
 
@@ -104,6 +105,26 @@ export default function ActivityTimelineScreen() {
   const [refreshKey, setRefreshKey] = useState(0);
   const [filter, setFilter] = useState<TimelineFilter>("both");
   const [isReprocessing, setIsReprocessing] = useState(false);
+
+  // Core Values & Categories for location editing
+  // coreValues = main values (Faith, Family, Health, etc.) with isSelected flag
+  // coreCategories = subcategories (Prayer, Marriage, Exercise, etc.) tied to values via valueId
+  const allCoreValues = useOnboardingStore((s) => s.coreValues);
+  const coreCategories = useOnboardingStore((s) => s.coreCategories);
+  const [selectedValueId, setSelectedValueId] = useState<string | null>(null);
+  const [selectedSubcategoryId, setSelectedSubcategoryId] = useState<string | null>(null);
+
+  // Only show core values the user has selected during onboarding
+  const selectedCoreValues = useMemo(() => 
+    allCoreValues.filter(v => v.isSelected),
+    [allCoreValues]
+  );
+
+  // Subcategories for the currently selected core value
+  const filteredSubcategories = useMemo(() => {
+    if (!selectedValueId) return [];
+    return coreCategories.filter(c => c.valueId === selectedValueId);
+  }, [coreCategories, selectedValueId]);
 
   // User-defined location labels (client-side overlay for immediate feedback)
   const [userLabels, setUserLabels] = useState<Record<string, LocationLabelEntry>>({});
@@ -401,6 +422,8 @@ export default function ActivityTimelineScreen() {
         lng,
         locationLabel: renameBlock?.locationLabel,
         newLabel: renameText.trim(),
+        selectedValueId,
+        selectedSubcategoryId,
       });
     }
     
@@ -414,6 +437,12 @@ export default function ActivityTimelineScreen() {
         });
       }
       Alert.alert('Cannot Save', 'Missing location data. This block might not have GPS coordinates.');
+      return;
+    }
+    
+    // Coordinates are required for upsertUserPlaceFromCoordinates
+    if (!hasCoords) {
+      Alert.alert('Cannot Save', 'GPS coordinates are required to save with Core Values.');
       return;
     }
     
@@ -439,27 +468,40 @@ export default function ActivityTimelineScreen() {
     }
     
     try {
+      // Map selected value/subcategory IDs to their string labels
+      const valueLabel = selectedValueId 
+        ? selectedCoreValues.find(v => v.id === selectedValueId)?.label ?? null
+        : null;
+      const valueSubcategory = selectedSubcategoryId
+        ? coreCategories.find(c => c.id === selectedSubcategoryId)?.label ?? null
+        : null;
+      
       if (__DEV__) {
-        console.log('[ActivityTimeline] 📝 Saving location label:', {
-          geohash7: renameBlock?.geohash7,
-          willGenerateFromCoords: !renameBlock?.geohash7 && hasCoords,
+        console.log('[ActivityTimeline] 📝 Saving user place with values:', {
           label: renameText.trim(),
           category: renameCategory,
           radius: renameRadius,
           lat,
           lng,
+          valueLabel,
+          valueSubcategory,
         });
       }
       
-      await saveLocationLabel(userId, renameBlock?.geohash7 ?? null, renameText.trim(), {
-        category: renameCategory ?? undefined,
-        radius_m: renameRadius,
-        latitude: lat,
-        longitude: lng,
+      // Use upsertUserPlaceFromCoordinates to save with value fields
+      await upsertUserPlaceFromCoordinates({
+        userId,
+        label: renameText.trim(),
+        latitude: lat!,
+        longitude: lng!,
+        category: renameCategory ?? null,
+        radiusMeters: renameRadius,
+        valueLabel,
+        valueSubcategory,
       });
       
       if (__DEV__) {
-        console.log('[ActivityTimeline] ✅ Location label saved successfully, refreshing...');
+        console.log('[ActivityTimeline] ✅ User place saved successfully with values, refreshing...');
       }
       
       // Close modal first for better UX
@@ -476,11 +518,11 @@ export default function ActivityTimelineScreen() {
       }
       
       Alert.alert("Error", "Failed to save location name");
-      if (__DEV__) console.error("[ActivityTimeline] Failed to save location label:", err);
+      if (__DEV__) console.error("[ActivityTimeline] Failed to save user place:", err);
     } finally {
       setIsSavingRename(false);
     }
-  }, [renameBlock, renameText, renameCategory, renameRadius, userId, userLabels, handleRefresh, handleCloseRename]);
+  }, [renameBlock, renameText, renameCategory, renameRadius, userId, userLabels, selectedValueId, selectedSubcategoryId, selectedCoreValues, coreCategories, handleRefresh, handleCloseRename]);
 
   // Render future events section as list footer — show on today and future dates
   const isFutureDate = useMemo(() => selectedDate > getTodayYmd(), [selectedDate]);
@@ -633,6 +675,12 @@ export default function ActivityTimelineScreen() {
                 onCategoryChange={setRenameCategory}
                 onRadiusChange={setRenameRadius}
                 hideAlwaysUseToggle
+                coreValues={selectedCoreValues}
+                selectedValueId={selectedValueId}
+                setSelectedValueId={setSelectedValueId}
+                filteredSubcategories={filteredSubcategories}
+                selectedSubcategoryId={selectedSubcategoryId}
+                setSelectedSubcategoryId={setSelectedSubcategoryId}
               />
               <View style={styles.renameActions}>
                 <Pressable style={styles.renameCancelBtn} onPress={handleCloseRename}>

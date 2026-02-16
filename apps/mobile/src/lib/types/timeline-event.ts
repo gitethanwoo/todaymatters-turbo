@@ -76,6 +76,19 @@ export const LOCATION_COLORS: Record<string, LocationBannerColors> = {
   unknown: { bg: "#64748B", text: "#FFFFFF" },
 };
 
+/**
+ * Core Value colors (matching the 6 main values).
+ * These take precedence over location-based colors when valueLabel is set.
+ */
+export const CORE_VALUE_COLORS: Record<string, LocationBannerColors> = {
+  faith: { bg: "#8B5CF6", text: "#FFFFFF" },        // Purple - spiritual
+  family: { bg: "#EC4899", text: "#FFFFFF" },       // Pink - love/relationships
+  health: { bg: "#22C55E", text: "#FFFFFF" },       // Green - vitality
+  work: { bg: "#3B82F6", text: "#FFFFFF" },         // Blue - professional
+  "personal-growth": { bg: "#F59E0B", text: "#FFFFFF" }, // Amber - growth/learning
+  finances: { bg: "#14B8A6", text: "#FFFFFF" },     // Teal - money/stability
+};
+
 // ============================================================================
 // Event Row Icon Colors (bicolor tints per event kind)
 // ============================================================================

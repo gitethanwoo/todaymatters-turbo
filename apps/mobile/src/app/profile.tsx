@@ -708,6 +708,12 @@ export default function ProfileScreen() {
             onPress: () => router.push("/dev/background-location"),
           },
           {
+            id: "dev-sms-debug",
+            label: "📱 SMS Debug (Android)",
+            icon: MessageCircle,
+            onPress: () => router.push("/dev/sms-debug"),
+          },
+          {
             id: "dev-rerun-actual-window",
             label: "🧪 Re-run Actual Window (last 30m)",
             icon: Calendar,

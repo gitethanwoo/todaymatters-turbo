@@ -42,6 +42,7 @@ import {
   type ActivityCategory,
 } from "@/lib/supabase/services/activity-categories";
 import { useGoalsStore } from "@/stores/goals-store";
+import { useOnboardingStore } from "@/stores";
 
 // ============================================================================
 // Types
@@ -126,6 +127,26 @@ export const EventEditModal = ({
 
   // Goal data
   const goals = useGoalsStore((s) => s.goals);
+
+  // Core Values & Categories for location editing
+  // coreValues = main values (Faith, Family, Health, etc.) with isSelected flag
+  // coreCategories = subcategories (Prayer, Marriage, Exercise, etc.) tied to values via valueId
+  const allCoreValues = useOnboardingStore((s) => s.coreValues);
+  const coreCategories = useOnboardingStore((s) => s.coreCategories);
+  const [selectedValueId, setSelectedValueId] = useState<string | null>(null);
+  const [selectedSubcategoryId, setSelectedSubcategoryId] = useState<string | null>(null);
+
+  // Only show core values the user has selected during onboarding
+  const selectedCoreValues = useMemo(() => 
+    allCoreValues.filter(v => v.isSelected),
+    [allCoreValues]
+  );
+
+  // Subcategories for the currently selected core value
+  const filteredSubcategories = useMemo(() => {
+    if (!selectedValueId) return [];
+    return coreCategories.filter(c => c.valueId === selectedValueId);
+  }, [coreCategories, selectedValueId]);
 
   // Location editing state
   const [editedLocation, setEditedLocation] = useState("");
@@ -624,6 +645,12 @@ export const EventEditModal = ({
                 onAlwaysUseChange={setAlwaysUseLocation}
                 onCategoryChange={setLocationCategory}
                 onRadiusChange={setLocationRadius}
+                coreValues={selectedCoreValues}
+                selectedValueId={selectedValueId}
+                setSelectedValueId={setSelectedValueId}
+                filteredSubcategories={filteredSubcategories}
+                selectedSubcategoryId={selectedSubcategoryId}
+                setSelectedSubcategoryId={setSelectedSubcategoryId}
               />
             </View>
 

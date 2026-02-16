@@ -184,6 +184,10 @@ export interface EnrichedSummary extends HourlySummary {
   locationRadius?: number | null;
   googlePlaceTypes?: string[] | null;
   segments?: ActivitySegment[];
+  /** Core value label from user_places */
+  valueLabel?: string | null;
+  /** Core value subcategory from user_places */
+  valueSubcategory?: string | null;
 }
 
 // ============================================================================

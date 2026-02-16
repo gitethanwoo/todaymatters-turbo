@@ -173,9 +173,19 @@ const getSessionBlockStyleKey = (event: CalendarEvent): string => {
   if (meta?.kind === "commute" || meta?.intent === "commute") {
     return "commute";
   }
-  // BRAVO/CHARLIE location blocks — use the event's category directly
-  // (locationCategoryToEventCategory already mapped it correctly)
+  // BRAVO/CHARLIE location blocks — check for value_label first
   if (meta?.kind === "location_block" || meta?.kind === "travel") {
+    // If there's a value_label, map it to the appropriate category style
+    if (meta.value_label) {
+      const valueLabel = meta.value_label.toLowerCase();
+      if (valueLabel === "faith") return "routine";
+      if (valueLabel === "family") return "family";
+      if (valueLabel === "health") return "health";
+      if (valueLabel === "work") return "work";
+      if (valueLabel === "personal-growth") return "free";
+      if (valueLabel === "finances") return "finance";
+    }
+    // Fall back to the event's category (locationCategoryToEventCategory)
     return event.category;
   }
   return event.category;

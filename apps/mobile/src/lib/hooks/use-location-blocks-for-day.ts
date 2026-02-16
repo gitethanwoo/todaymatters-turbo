@@ -87,6 +87,10 @@ interface LocationHourlyRow {
   google_place_name: string | null;
   google_place_types?: string[] | null;
   radius_m?: number | null;
+  /** Core value label from user_places */
+  value_label?: string | null;
+  /** Core value subcategory from user_places */
+  value_subcategory?: string | null;
 }
 
 /** A candidate place near the user's location. */
@@ -288,7 +292,7 @@ export function useLocationBlocksForDay(
         .schema("tm")
         .from("location_hourly")
         .select(
-          "hour_start, geohash7, sample_count, place_label, google_place_name, google_place_types, radius_m",
+          "hour_start, geohash7, sample_count, place_label, google_place_name, google_place_types, radius_m, value_label, value_subcategory",
         )
         .eq("user_id", userId)
         .gte("hour_start", startOfDay)
@@ -518,6 +522,9 @@ export function useLocationBlocksForDay(
           locationRadius: locData?.radius_m || null,
           googlePlaceTypes: locData?.google_place_types || null,
           segments: hourSegments,
+          // Core value from user_places
+          valueLabel: locData?.value_label || null,
+          valueSubcategory: locData?.value_subcategory || null,
         };
 
         prevGeohash = geohash7;

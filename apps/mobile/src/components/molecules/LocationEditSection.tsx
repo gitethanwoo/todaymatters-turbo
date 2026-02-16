@@ -75,6 +75,28 @@ export interface LocationEditSectionProps {
   onRadiusChange: (radius: number) => void;
   /** If true, hide the "Always use" toggle (e.g., block rename always persists) */
   hideAlwaysUseToggle?: boolean;
+  /** Core values for the user (the 6 main values: Faith, Family, Health, etc.) */
+  coreValues?: Array<{ id: string; label: string }>;
+  /** Currently selected core value id */
+  selectedCoreValueId?: string | null;
+  /** Alias for selectedCoreValueId (from activity-timeline) */
+  selectedValueId?: string | null;
+  /** Called when user selects a core value */
+  onCoreValueChange?: (valueId: string) => void;
+  /** Alias for onCoreValueChange (from activity-timeline) */
+  setSelectedValueId?: (valueId: string) => void;
+  /** Subcategories for the selected core value (should be pre-filtered by parent) */
+  coreSubcategories?: Array<{ id: string; label: string }>;
+  /** Alias for coreSubcategories (from activity-timeline - already filtered) */
+  filteredSubcategories?: Array<{ id: string; label: string }>;
+  /** Currently selected subcategory id */
+  selectedSubcategoryId?: string | null;
+  /** Called when user selects a subcategory */
+  onSubcategoryChange?: (subcategoryId: string | null) => void;
+  /** Alias for onSubcategoryChange (from activity-timeline) */
+  setSelectedSubcategoryId?: (subcategoryId: string | null) => void;
+  /** Core categories (unused, for interface compatibility) */
+  coreCategories?: unknown;
 }
 
 // ============================================================================
@@ -177,7 +199,22 @@ export const LocationEditSection = ({
   onCategoryChange,
   onRadiusChange,
   hideAlwaysUseToggle,
+  coreValues = [],
+  selectedCoreValueId: selectedCoreValueIdProp,
+  selectedValueId,
+  onCoreValueChange,
+  setSelectedValueId,
+  coreSubcategories = [],
+  filteredSubcategories = [],
+  selectedSubcategoryId,
+  onSubcategoryChange,
+  setSelectedSubcategoryId,
 }: LocationEditSectionProps) => {
+  // Normalize aliased props — prefer the explicitly named ones, fall back to aliases
+  const selectedCoreValueId = selectedCoreValueIdProp ?? selectedValueId ?? null;
+  const handleCoreValueChange = onCoreValueChange ?? setSelectedValueId;
+  const subcategories = coreSubcategories.length > 0 ? coreSubcategories : filteredSubcategories;
+  const handleSubcategoryChange = onSubcategoryChange ?? setSelectedSubcategoryId;
   // ---- Existing state (nearby places, neighborhood, map) ----
   const [nearbyPlaces, setNearbyPlaces] = useState<GooglePlaceSuggestion[]>(
     [],
@@ -445,18 +482,6 @@ export const LocationEditSection = ({
       cancelEditing();
     }
   }, [editText, selectPlace, cancelEditing]);
-
-  /** Backward-compatible handler for pill row selections. */
-  const handlePillSelect = useCallback(
-    (selection: {
-      label: string;
-      placeId?: string;
-      types?: string[];
-    }) => {
-      selectPlace(selection.label, selection.types);
-    },
-    [selectPlace],
-  );
 
   // Build static map URL
   const apiKey = getGoogleApiKey();
@@ -797,77 +822,72 @@ export const LocationEditSection = ({
       </View>
 
       {/* ================================================================
-          2. Nearby Quick Picks — horizontal pill row
+          2. Core Values Section — Show the 6 main values first
           ================================================================ */}
-      {hasCoords && nearbyPlaces.length > 0 && !isLoadingSuggestions && (
+      {coreValues.length > 0 && (
         <View style={styles.section}>
-          <Text style={styles.sectionLabel}>NEARBY</Text>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.pillRow}
-          >
-            {nearbyPlaces.slice(0, 5).map((place) => (
-              <Pressable
-                key={place.placeId}
-                onPress={() =>
-                  handlePillSelect({
-                    label: place.name,
-                    placeId: place.placeId,
-                    types: place.types,
-                  })
-                }
-                style={styles.suggestionPill}
-              >
-                <Text style={styles.suggestionName} numberOfLines={1}>
-                  {place.name}
-                </Text>
-                <Text style={styles.suggestionType}>
-                  {" · "}
-                  {getPlaceTypeLabel(place.types)}
-                </Text>
-              </Pressable>
-            ))}
-            {streetName && (
-              <Pressable
-                onPress={() => onLabelChange(streetName)}
-                style={styles.streetPill}
-              >
-                <Text style={styles.streetPillEmoji}>🛣️</Text>
-                <Text style={styles.streetPillText} numberOfLines={1}>
-                  {streetName}
-                </Text>
-              </Pressable>
-            )}
-            {neighborhoodRaw && (
-              <Pressable
-                onPress={() => onLabelChange(neighborhoodRaw)}
-                style={styles.neighborhoodPill}
-              >
-                <Text style={styles.streetPillEmoji}>🏘️</Text>
-                <Text style={styles.neighborhoodText} numberOfLines={1}>
-                  {neighborhoodRaw}
-                </Text>
-              </Pressable>
-            )}
-            {neighborhoodName && !streetName && !neighborhoodRaw && (
-              <Pressable
-                onPress={() => onLabelChange(neighborhoodName)}
-                style={styles.neighborhoodPill}
-              >
-                <Text style={styles.neighborhoodText} numberOfLines={1}>
-                  {neighborhoodName}
-                </Text>
-              </Pressable>
-            )}
-          </ScrollView>
+          <Text style={styles.sectionLabel}>CORE VALUES</Text>
+          <View style={styles.valuesWrap}>
+            {coreValues.map((value) => {
+              const isSelected = selectedCoreValueId === value.id;
+              return (
+                <Pressable
+                  key={value.id}
+                  onPress={() => handleCoreValueChange?.(value.id)}
+                  style={[
+                    styles.valuePill,
+                    isSelected ? styles.valuePillSelected : styles.valuePillDefault,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.valuePillText,
+                      isSelected ? styles.valuePillTextSelected : styles.valuePillTextDefault,
+                    ]}
+                  >
+                    {value.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
       )}
-      {hasCoords && isLoadingSuggestions && (
-        <ActivityIndicator
-          color="#64748B"
-          style={styles.loadingIndicator}
-        />
+
+      {/* ================================================================
+          2b. Subcategories Section — only shown when a Core Value is selected
+          Progressive disclosure: tap a value first, THEN see its subcategories
+          ================================================================ */}
+      {selectedCoreValueId && subcategories.length > 0 && (
+        <View style={styles.section}>
+          <Text style={styles.sectionLabel}>
+            SUBCATEGORIES{coreValues.find(v => v.id === selectedCoreValueId)?.label ? ` FOR ${coreValues.find(v => v.id === selectedCoreValueId)?.label.toUpperCase()}` : ''}
+          </Text>
+          <View style={styles.valuesWrap}>
+            {subcategories.map((subcategory) => {
+              const isSelected = selectedSubcategoryId === subcategory.id;
+              return (
+                <Pressable
+                  key={subcategory.id}
+                  onPress={() => handleSubcategoryChange?.(isSelected ? null : subcategory.id)}
+                  style={[
+                    styles.valuePill,
+                    isSelected ? styles.valuePillSelected : styles.valuePillDefault,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.valuePillText,
+                      isSelected ? styles.valuePillTextSelected : styles.valuePillTextDefault,
+                    ]}
+                  >
+                    {subcategory.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
       )}
 
       {/* ================================================================
@@ -1173,75 +1193,10 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
   },
 
-  // ---- Loading ----
-  loadingIndicator: {
-    paddingVertical: 12,
-  },
-
   // ---- Pill Row ----
   pillRow: {
     flexDirection: "row",
     gap: 8,
-  },
-
-  // ---- Nearby suggestion pills ----
-  suggestionPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#F1F5F9",
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 20,
-  },
-  suggestionName: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: "#1F2937",
-    flexShrink: 1,
-  },
-  suggestionType: {
-    fontSize: 14,
-    fontWeight: "500",
-    color: "#94A3B8",
-  },
-
-  // ---- Street name pill ----
-  streetPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#F0FDF4",
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: "#BBF7D0",
-    gap: 4,
-  },
-  streetPillEmoji: {
-    fontSize: 12,
-  },
-  streetPillText: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: "#166534",
-  },
-
-  // ---- Neighborhood fallback pill ----
-  neighborhoodPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#F8FAFC",
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
-    gap: 4,
-  },
-  neighborhoodText: {
-    fontSize: 14,
-    fontWeight: "500",
-    color: "#94A3B8",
   },
 
   // ---- Dropdown emoji icon ----
@@ -1320,5 +1275,36 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     overflow: "hidden",
     marginTop: 12,
+  },
+
+  // ---- Core Values / Subcategories ----
+  valuesWrap: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  valuePill: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 20,
+    borderWidth: 1,
+  },
+  valuePillDefault: {
+    backgroundColor: "#FFFFFF",
+    borderColor: "#E2E8F0",
+  },
+  valuePillSelected: {
+    backgroundColor: "#DBEAFE",
+    borderColor: "#2563EB",
+  },
+  valuePillText: {
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  valuePillTextDefault: {
+    color: "#64748B",
+  },
+  valuePillTextSelected: {
+    color: "#1D4ED8",
   },
 });

@@ -139,4 +139,10 @@ export interface LocationBlock {
   // -- User-defined Labels --
   /** Whether this block's label was set by the user (from user_places table). */
   isUserDefined?: boolean;
+
+  // -- Core Value Assignment --
+  /** Core value label (e.g., "Faith", "Family", "Health") from user_places. */
+  valueLabel?: string | null;
+  /** Core value subcategory from user_places. */
+  valueSubcategory?: string | null;
 }

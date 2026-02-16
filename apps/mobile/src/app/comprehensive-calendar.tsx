@@ -40,6 +40,7 @@ import {
   syncDerivedActualEvents,
   deleteActualCalendarEventsByIds,
 } from "@/lib/supabase/services/calendar-events";
+import { upsertUserPlaceFromCoordinates } from "@/lib/supabase/services/user-places";
 import { useVerification } from "@/lib/calendar/use-verification";
 import { syncActualEvidenceBlocks } from "@/lib/supabase/services/actual-evidence-events";
 import {
@@ -889,6 +890,39 @@ export default function ComprehensiveCalendarScreen() {
         const newEnd = new Date(newStart);
         newEnd.setMinutes(newEnd.getMinutes() + duration);
 
+        // Save Core Value to user_places if valueLabel is set and we have coordinates
+        if (valueLabel && userId && existing.meta?.latitude != null && existing.meta?.longitude != null) {
+          try {
+            const lat = existing.meta.latitude as number;
+            const lng = existing.meta.longitude as number;
+            const label = location || existing.title || "Location";
+            
+            await upsertUserPlaceFromCoordinates({
+              userId,
+              label,
+              latitude: lat,
+              longitude: lng,
+              category: null,
+              radiusMeters: 100,
+              valueLabel,
+              valueSubcategory,
+            });
+
+            // Refresh location blocks to pick up the new Core Value
+            if (USE_NEW_LOCATION_PIPELINE) {
+              await refreshBlocks();
+            }
+          } catch (err) {
+            if (__DEV__) {
+              console.warn("[Calendar] Failed to save Core Value to user_places:", err);
+            }
+            Alert.alert(
+              "Save Error",
+              err instanceof Error ? err.message : "Failed to save Core Value"
+            );
+          }
+        }
+
         const updated = await updatePlanned(eventId, {
           title:
             typeof updates.title === "string" && updates.title.trim()
@@ -965,6 +999,39 @@ export default function ComprehensiveCalendarScreen() {
         );
         const newEnd = new Date(newStart);
         newEnd.setMinutes(newEnd.getMinutes() + duration);
+
+        // Save Core Value to user_places if valueLabel is set and we have coordinates
+        if (valueLabel && userId && existing.meta?.latitude != null && existing.meta?.longitude != null) {
+          try {
+            const lat = existing.meta.latitude as number;
+            const lng = existing.meta.longitude as number;
+            const label = location || existing.title || "Location";
+            
+            await upsertUserPlaceFromCoordinates({
+              userId,
+              label,
+              latitude: lat,
+              longitude: lng,
+              category: null,
+              radiusMeters: 100,
+              valueLabel,
+              valueSubcategory,
+            });
+
+            // Refresh location blocks to pick up the new Core Value
+            if (USE_NEW_LOCATION_PIPELINE) {
+              await refreshBlocks();
+            }
+          } catch (err) {
+            if (__DEV__) {
+              console.warn("[Calendar] Failed to save Core Value to user_places:", err);
+            }
+            Alert.alert(
+              "Save Error",
+              err instanceof Error ? err.message : "Failed to save Core Value"
+            );
+          }
+        }
 
         const updated = await updateActual(eventId, {
           title:

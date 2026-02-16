@@ -52,6 +52,8 @@ export interface InferredPlace {
   existingPlaceLabel: string | null;
   /** Google Places name if available */
   googlePlaceName: string | null;
+  /** Core value label associated with this place */
+  valueLabel?: string | null;
   /** Stats used for inference */
   stats: {
     totalHours: number;

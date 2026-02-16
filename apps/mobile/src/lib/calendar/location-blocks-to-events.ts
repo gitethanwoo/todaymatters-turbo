@@ -17,6 +17,33 @@ import type {
 } from "@/stores/events-store";
 
 // ============================================================================
+// Color Mapping
+// ============================================================================
+
+/**
+ * Color mapping for core values.
+ * Used to color location blocks based on their associated value_label.
+ */
+const VALUE_COLORS: Record<string, string> = {
+  faith: "#F33C83",
+  family: "#F59E0B",
+  health: "#F95C2E",
+  work: "#1FA56E",
+  "personal-growth": "#8B5CF6",
+  finances: "#10B981",
+};
+
+/**
+ * Get the color for a location block based on its value_label.
+ * Returns the color hex string if a value_label is set, otherwise null.
+ */
+export function getBlockColor(block: LocationBlock): string | null {
+  const valueLabel = block.inferredPlace?.valueLabel;
+  if (!valueLabel) return null;
+  return VALUE_COLORS[valueLabel] ?? null;
+}
+
+// ============================================================================
 // Public API
 // ============================================================================
 
@@ -171,6 +198,7 @@ function locationBlockToEvent(
     latitude: block.inferredPlace?.latitude ?? null,
     longitude: block.inferredPlace?.longitude ?? null,
     fuzzy_location: block.isPlaceInferred,
+    value_label: block.inferredPlace?.valueLabel ?? null,
     // App usage summary for session block display in template
     summary: block.apps.slice(0, 5).map((app) => ({
       label: app.displayName,

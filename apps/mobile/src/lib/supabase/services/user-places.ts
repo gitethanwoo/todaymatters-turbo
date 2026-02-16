@@ -21,6 +21,8 @@ export interface UserPlaceRow {
   category: string | null;
   category_id: string | null;
   radius_m: number;
+  value_label: string | null;
+  value_subcategory: string | null;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -69,7 +71,7 @@ function computeCentroid(
   return { latitude: sumLat / sumWeight, longitude: sumLng / sumWeight };
 }
 
-const USER_PLACE_SELECT = "id, user_id, label, category, category_id, radius_m";
+const USER_PLACE_SELECT = "id, user_id, label, category, category_id, radius_m, value_label, value_subcategory";
 
 /**
  * Fetch a user place by label (case-insensitive match via exact label).
@@ -115,7 +117,7 @@ export async function fetchAllUserPlaces(
 }
 
 /**
- * Update a user place's label, category, and/or radius.
+ * Update a user place's label, category, radius, and/or values.
  */
 export async function updateUserPlace(
   placeId: string,
@@ -124,6 +126,8 @@ export async function updateUserPlace(
     category?: string | null;
     category_id?: string | null;
     radius_m?: number;
+    value_label?: string | null;
+    value_subcategory?: string | null;
   },
 ): Promise<UserPlaceRow> {
   try {
@@ -196,6 +200,8 @@ export async function upsertUserPlaceFromSamples(input: {
   categoryId?: string | null;
   radiusMeters?: number;
   samples: LocationSampleRow[];
+  valueLabel?: string | null;
+  valueSubcategory?: string | null;
 }): Promise<UserPlaceRow> {
   const centroid = computeCentroid(input.samples);
   if (!centroid) {
@@ -238,6 +244,8 @@ export async function upsertUserPlaceFromSamples(input: {
       radius_m: input.radiusMeters ?? DEFAULT_PLACE_RADIUS_M,
       center: centerWkt,
       geohash7, // ✅ CRITICAL: This enables location lookups
+      value_label: input.valueLabel ?? null,
+      value_subcategory: input.valueSubcategory ?? null,
     };
 
     console.log("[upsertUserPlaceFromSamples] 🔍 PAYLOAD:", payload);
@@ -289,6 +297,8 @@ export async function createUserPlace(input: {
   category?: string | null;
   categoryId?: string | null;
   radiusMeters?: number;
+  valueLabel?: string | null;
+  valueSubcategory?: string | null;
 }): Promise<UserPlaceRow> {
   const centerWkt = `POINT(${input.longitude} ${input.latitude})`;
   
@@ -315,6 +325,8 @@ export async function createUserPlace(input: {
       radius_m: input.radiusMeters ?? DEFAULT_PLACE_RADIUS_M,
       center: centerWkt,
       geohash7, // ✅ CRITICAL: This enables location lookups
+      value_label: input.valueLabel ?? null,
+      value_subcategory: input.valueSubcategory ?? null,
     };
 
     console.log("[createUserPlace] 🔍 INSERT PAYLOAD:", payload);
@@ -355,6 +367,8 @@ export async function upsertUserPlaceFromCoordinates(input: {
   category?: string | null;
   categoryId?: string | null;
   radiusMeters?: number;
+  valueLabel?: string | null;
+  valueSubcategory?: string | null;
 }): Promise<UserPlaceRow> {
   const centerWkt = `POINT(${input.longitude} ${input.latitude})`;
   
@@ -392,6 +406,8 @@ export async function upsertUserPlaceFromCoordinates(input: {
       radius_m: input.radiusMeters ?? DEFAULT_PLACE_RADIUS_M,
       center: centerWkt,
       geohash7, // ✅ CRITICAL: This enables location lookups
+      value_label: input.valueLabel ?? null,
+      value_subcategory: input.valueSubcategory ?? null,
     };
 
     console.log("[upsertUserPlaceFromCoordinates] 🔍 PAYLOAD:", payload);
@@ -428,6 +444,42 @@ export async function upsertUserPlaceFromCoordinates(input: {
   } catch (error) {
     console.error("[upsertUserPlaceFromCoordinates] ❌ CAUGHT ERROR:", error);
     throw error instanceof Error ? error : handleSupabaseError(error);
+  }
+}
+
+/**
+ * Get the most recent value assignment for a place by geohash7.
+ * Used for value prediction when creating events at known locations.
+ * 
+ * @param userId - User ID
+ * @param geohash7 - 7-character geohash for the location
+ * @returns Object with value_label and value_subcategory, or null if no history
+ */
+export async function getPreviousValueForPlace(
+  userId: string,
+  geohash7: string,
+): Promise<{ value_label: string | null; value_subcategory: string | null } | null> {
+  try {
+    const { data, error } = await tmSchema()
+      .from("user_places")
+      .select("value_label, value_subcategory")
+      .eq("user_id", userId)
+      .eq("geohash7", geohash7)
+      .not("value_label", "is", null)
+      .limit(1)
+      .maybeSingle();
+
+    if (error) throw handleSupabaseError(error);
+    
+    if (!data) return null;
+    
+    return {
+      value_label: data.value_label,
+      value_subcategory: data.value_subcategory,
+    };
+  } catch (error) {
+    console.error("[getPreviousValueForPlace] Error:", error);
+    return null;
   }
 }
 

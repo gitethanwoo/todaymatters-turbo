@@ -130,17 +130,30 @@ export function startSMSListener(
   onMessage: (phoneNumber: string, body: string) => void,
   onError: (error: any) => void
 ) {
-  startReadSMS(
-    (status, sms, error) => {
-      if (status === "success") {
-        const [phoneNumber, body] = sms;
-        console.log('[SMS Service] Received SMS from:', phoneNumber);
-        onMessage(phoneNumber, body);
-      } else if (error) {
-        console.error('[SMS Service] Error receiving SMS:', error);
+  console.log('[SMS Service] startSMSListener called');
+  console.log('[SMS Service] startReadSMS function exists:', typeof startReadSMS);
+  
+  try {
+    startReadSMS(
+      (status, sms, error) => {
+        console.log('[SMS Service] startReadSMS callback fired - status:', status);
+        if (status === "success") {
+          const [phoneNumber, body] = sms;
+          console.log('[SMS Service] Received SMS from:', phoneNumber);
+          onMessage(phoneNumber, body);
+        } else if (error) {
+          console.error('[SMS Service] Error receiving SMS:', error);
+          onError(error);
+        }
+      },
+      (error) => {
+        console.error('[SMS Service] startReadSMS error callback:', error);
         onError(error);
       }
-    },
-    onError
-  );
+    );
+    console.log('[SMS Service] startReadSMS called successfully');
+  } catch (e) {
+    console.error('[SMS Service] startReadSMS threw exception:', e);
+    onError(e);
+  }
 }

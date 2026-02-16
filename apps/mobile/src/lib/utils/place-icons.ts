@@ -25,7 +25,7 @@ import {
 } from "lucide-react-native";
 
 import type { LocationBlock } from "@/lib/types/location-block";
-import { LOCATION_COLORS, type LocationBannerColors } from "@/lib/types/timeline-event";
+import { LOCATION_COLORS, CORE_VALUE_COLORS, type LocationBannerColors } from "@/lib/types/timeline-event";
 
 /**
  * Get an icon for a place category based on label text.
@@ -112,12 +112,31 @@ export function getConfidenceColor(score: number): string {
  *
  * Priority:
  * 1. Travel blocks → orange
- * 2. Inferred type (home/work/frequent) → mapped color
- * 3. Label keyword matching (gym/fitness) → green
- * 4. Default → slate
+ * 2. Core Value (valueLabel) → mapped to value color (Faith/Family/Health/etc.)
+ * 3. Inferred type (home/work/frequent) → mapped color
+ * 4. Label keyword matching (gym/fitness) → green
+ * 5. Default → slate
  */
 export function getLocationBannerColor(block: LocationBlock): LocationBannerColors {
   if (block.type === "travel") return LOCATION_COLORS.travel;
+
+  // Check for Core Value assignment first (highest priority for stationary blocks)
+  if (block.valueLabel) {
+    const normalizedValue = block.valueLabel.toLowerCase().replace(/\s+/g, "-");
+    if (__DEV__) {
+      console.log(`🎨 [getLocationBannerColor] Block "${block.locationLabel}" has valueLabel: "${block.valueLabel}" → normalized: "${normalizedValue}"`);
+    }
+    if (CORE_VALUE_COLORS[normalizedValue]) {
+      if (__DEV__) {
+        console.log(`🎨 [getLocationBannerColor] ✅ Applying Core Value color for "${normalizedValue}":`, CORE_VALUE_COLORS[normalizedValue]);
+      }
+      return CORE_VALUE_COLORS[normalizedValue];
+    } else {
+      if (__DEV__) {
+        console.log(`🎨 [getLocationBannerColor] ⚠️ No color found for normalized value "${normalizedValue}"`);
+      }
+    }
+  }
 
   const inferredType = block.inferredPlace?.inferredType;
   if (inferredType && LOCATION_COLORS[inferredType]) {
