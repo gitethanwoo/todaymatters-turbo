@@ -422,10 +422,12 @@ export const FUZZY_LOCATION_CONFIDENCE_THRESHOLD = 0.7;
 
 /**
  * Maximum GPS accuracy (horizontal error) in meters to accept for movement detection.
- * Samples with accuracy > 30m are likely indoor/urban canyon GPS drift and should be filtered.
- * This prevents low-quality GPS readings from being misclassified as movement.
+ * Samples with very poor accuracy are likely indoor/urban canyon GPS drift and should be filtered.
+ * This prevents extremely low-quality GPS readings from being misclassified as movement.
+ * Android GPS accuracy is often 50-100m+ indoors; 30m was too strict and filtered out
+ * nearly all samples, causing segments to lose coordinates entirely.
  */
-const MAX_GPS_ACCURACY_M = 30;
+const MAX_GPS_ACCURACY_M = 200;
 
 // ============================================================================
 // Helpers

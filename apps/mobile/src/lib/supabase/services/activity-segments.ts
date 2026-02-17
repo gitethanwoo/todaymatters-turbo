@@ -1201,10 +1201,21 @@ function mergeAdjacentActivitySegments(
     }
 
     if (shouldMerge) {
-      // Merge: extend current segment to cover both
+      // Merge: extend current segment to cover both.
+      // Prefer non-null coordinates (the segment with actual GPS data).
+      const mergedLat = current.locationLat ?? next.locationLat;
+      const mergedLng = current.locationLng ?? next.locationLng;
+      const mergedPlaceId = current.placeId ?? next.placeId;
+      const mergedPlaceLabel = current.placeLabel ?? next.placeLabel;
+      const mergedPlaceCategory = current.placeCategory ?? next.placeCategory;
       current = {
         ...current,
         endedAt: next.endedAt,
+        locationLat: mergedLat,
+        locationLng: mergedLng,
+        placeId: mergedPlaceId,
+        placeLabel: mergedPlaceLabel,
+        placeCategory: mergedPlaceCategory,
         totalScreenSeconds: current.totalScreenSeconds + next.totalScreenSeconds,
         evidence: {
           locationSamples:
@@ -1399,9 +1410,59 @@ export async function reprocessDayWithPlaceLookup(
       stats.hoursProcessed++;
     }
 
+    // Propagate coordinates to segments that have none (screen-time-only hours).
+    // When GPS data is sparse (e.g., Transistor only fires on movement), most hours
+    // at a stationary location have zero location samples. Forward-fill from the
+    // nearest segment that DOES have coordinates, then back-fill any remaining.
+    // This allows the merge step to group adjacent same-location segments and
+    // enables spatial place matching for the whole day.
+    const sortedForFill = allDaySegments.sort(
+      (a, b) => a.startedAt.getTime() - b.startedAt.getTime(),
+    );
+    // Forward fill: carry last known coords into subsequent null-coord segments.
+    // IMPORTANT: Only propagate raw coordinates, NOT placeId/placeLabel/placeCategory.
+    // Place metadata must come from spatial matching (location_timeline view or
+    // findMatchingPlace) — propagating it could mis-label travel segments with
+    // the previous location's place data and cause incorrect merges.
+    let lastLat: number | null = null;
+    let lastLng: number | null = null;
+    for (const seg of sortedForFill) {
+      if (seg.locationLat !== null && seg.locationLng !== null) {
+        lastLat = seg.locationLat;
+        lastLng = seg.locationLng;
+      } else if (lastLat !== null && lastLng !== null) {
+        seg.locationLat = lastLat;
+        seg.locationLng = lastLng;
+      }
+    }
+    // Backward fill: for segments before the first known location
+    lastLat = null;
+    lastLng = null;
+    for (let i = sortedForFill.length - 1; i >= 0; i--) {
+      const seg = sortedForFill[i];
+      if (seg.locationLat !== null && seg.locationLng !== null) {
+        lastLat = seg.locationLat;
+        lastLng = seg.locationLng;
+      } else if (lastLat !== null && lastLng !== null) {
+        seg.locationLat = lastLat;
+        seg.locationLng = lastLng;
+      }
+    }
+
+    if (__DEV__) {
+      const filledCount = sortedForFill.filter(
+        (s) => s.locationLat !== null && s.evidence.locationSamples === 0,
+      ).length;
+      if (filledCount > 0) {
+        console.log(
+          `📍 [reprocess] Propagated coordinates to ${filledCount} screen-time-only segments`,
+        );
+      }
+    }
+
     // Merge adjacent segments across hour boundaries (same place / close coords)
     onProgress?.("Merging cross-hour segments...");
-    const mergedSegments = mergeAdjacentActivitySegments(allDaySegments);
+    const mergedSegments = mergeAdjacentActivitySegments(sortedForFill);
 
     // Now apply dwell-time filter on the merged result
     // Commutes get a lower threshold to avoid losing short-but-real travel segments.
@@ -1415,7 +1476,14 @@ export async function reprocessDayWithPlaceLookup(
         ? MIN_COMMUTE_SEGMENT_MS
         : MIN_STATIONARY_SEGMENT_MS;
 
-      if (durationMs < minDurationMs) {
+      // Exempt segments at meaningful places (user-saved or Google-resolved).
+      // Short arrival/departure segments at known places (e.g., 15-second
+      // segment when arriving home) carry valuable location signal and should
+      // not be killed by the dwell filter. generateLocationSegments() already
+      // has this exemption internally — mirror it here for the reprocess path.
+      const hasMeaningfulPlace = !!(seg.placeId || seg.placeLabel);
+
+      if (durationMs < minDurationMs && !hasMeaningfulPlace) {
         if (__DEV__) {
           console.log(
             `📍 [reprocess] Removing ${isCommute ? "commute" : "stationary"} segment at ${seg.placeLabel ?? "unknown"} - duration ${Math.round(durationMs / 1000 / 60)}min < ${Math.round(minDurationMs / 1000 / 60)}min minimum`,

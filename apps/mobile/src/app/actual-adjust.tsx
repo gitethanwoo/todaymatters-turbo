@@ -1040,6 +1040,7 @@ export default function ActualAdjustScreen() {
     router,
     selectedCategory,
     selectedDateYmd,
+    titleInput,
     upsertAppOverride,
     userId,
     resolveAiSuggestion,
