@@ -29,8 +29,8 @@ export interface StartObservingResult {
 // ── Native module ────────────────────────────────────────────────
 
 interface SmsObserverNativeModule {
-  startObserving(): StartObservingResult;
-  stopObserving(): void;
+  startSmsObserving(): StartObservingResult;
+  stopSmsObserving(): void;
   isObserving(): boolean;
   getLastError(): string | null;
   pollNewMessages(sinceId: number): SmsMessage[];
@@ -50,16 +50,16 @@ export function isSmsObserverAvailable(): boolean {
 
 export function startObserving(): StartObservingResult {
   if (!NativeModule) return { success: false, error: "MODULE_NOT_AVAILABLE" };
-  if (typeof NativeModule.startObserving !== "function") {
-    return { success: false, error: "FUNCTION_NOT_AVAILABLE", message: "startObserving missing on native module" };
+  if (typeof NativeModule.startSmsObserving !== "function") {
+    return { success: false, error: "FUNCTION_NOT_AVAILABLE", message: "startSmsObserving missing on native module" };
   }
-  return NativeModule.startObserving();
+  return NativeModule.startSmsObserving();
 }
 
 export function stopObserving(): void {
   if (!NativeModule) return;
-  if (typeof NativeModule.stopObserving !== "function") return;
-  NativeModule.stopObserving();
+  if (typeof NativeModule.stopSmsObserving !== "function") return;
+  NativeModule.stopSmsObserving();
 }
 
 export function isObserving(): boolean {

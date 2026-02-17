@@ -90,7 +90,7 @@ class SmsObserverModule : Module() {
 
     Events("onSmsReceived")
 
-    Function("startObserving") {
+    Function("startSmsObserving") {
       if (!observing) {
         startError = null
 
@@ -153,7 +153,7 @@ class SmsObserverModule : Module() {
       mapOf("success" to true, "alreadyActive" to true)
     }
 
-    Function("stopObserving") {
+    Function("stopSmsObserving") {
       teardown()
       null
     }
