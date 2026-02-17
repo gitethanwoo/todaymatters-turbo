@@ -17,18 +17,30 @@ export interface SmsMessage {
   threadId: number;
 }
 
+export interface StartObservingResult {
+  success: boolean;
+  error?: string;
+  message?: string;
+  lastSeenId?: number;
+  contextType?: string;
+  alreadyActive?: boolean;
+}
+
 // ── Native module ────────────────────────────────────────────────
 
 interface SmsObserverNativeModule {
-  startObserving(): void;
+  startObserving(): StartObservingResult;
   stopObserving(): void;
   isObserving(): boolean;
+  getLastError(): string | null;
+  pollNewMessages(sinceId: number): SmsMessage[];
+  getMaxSmsId(): number;
 }
 
 const NativeModule =
   requireOptionalNativeModule<SmsObserverNativeModule>("SmsObserver");
 
-const emitter = NativeModule ? new EventEmitter(NativeModule) : null;
+const emitter = NativeModule ? new EventEmitter(NativeModule as any) : null;
 
 // ── Public API ───────────────────────────────────────────────────
 
@@ -36,9 +48,9 @@ export function isSmsObserverAvailable(): boolean {
   return Boolean(NativeModule);
 }
 
-export function startObserving(): void {
-  if (!NativeModule) return;
-  NativeModule.startObserving();
+export function startObserving(): StartObservingResult {
+  if (!NativeModule) return { success: false, error: "MODULE_NOT_AVAILABLE" };
+  return NativeModule.startObserving();
 }
 
 export function stopObserving(): void {
@@ -51,9 +63,32 @@ export function isObserving(): boolean {
   return NativeModule.isObserving();
 }
 
+export function getLastError(): string | null {
+  if (!NativeModule) return "MODULE_NOT_AVAILABLE";
+  return NativeModule.getLastError();
+}
+
+/**
+ * Poll for new SMS messages since the given ID.
+ * Fallback for when ContentObserver doesn't work (Android 14+ restrictions).
+ */
+export function pollNewMessages(sinceId: number): SmsMessage[] {
+  if (!NativeModule) return [];
+  return NativeModule.pollNewMessages(sinceId);
+}
+
+/**
+ * Get the current max SMS _id for high-water mark tracking.
+ */
+export function getMaxSmsId(): number {
+  if (!NativeModule) return -1;
+  return NativeModule.getMaxSmsId();
+}
+
 export function addSmsListener(
   callback: (message: SmsMessage) => void
 ): EventSubscription | undefined {
   if (!emitter) return undefined;
+  // @ts-expect-error -- EventEmitter generic typing doesn't know our event names
   return emitter.addListener("onSmsReceived", callback);
 }

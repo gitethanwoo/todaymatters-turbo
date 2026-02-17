@@ -16,6 +16,8 @@ import {
   openAndroidSettings,
   isSmsObserverAvailable,
   isObserving,
+  getLastError,
+  getMaxSmsId,
   type SMSPermissionStatus,
 } from '@/lib/android/sms-service';
 import { useAuthStore } from '@/stores';
@@ -35,6 +37,8 @@ export default function SMSDebugScreen() {
   const [detailedStatus, setDetailedStatus] = useState<SMSPermissionStatus | null>(null);
   const [nativeModuleAvailable, setNativeModuleAvailable] = useState<boolean | null>(null);
   const [observerActive, setObserverActive] = useState<boolean | null>(null);
+  const [lastError, setLastError] = useState<string | null>(null);
+  const [maxSmsId, setMaxSmsId] = useState<number | null>(null);
   const [recentLogs, setRecentLogs] = useState<DebugLog[]>([]);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [lastCheck, setLastCheck] = useState<Date | null>(null);
@@ -52,11 +56,15 @@ export default function SMSDebugScreen() {
     const moduleExists = isSmsObserverAvailable();
     setNativeModuleAvailable(moduleExists);
 
-    // Check observer state
+    // Check observer state and error info
     try {
       setObserverActive(isObserving());
+      setLastError(getLastError());
+      setMaxSmsId(getMaxSmsId());
     } catch {
       setObserverActive(null);
+      setLastError(null);
+      setMaxSmsId(null);
     }
 
     // Fetch recent logs
@@ -197,6 +205,22 @@ export default function SMSDebugScreen() {
             status={observerActive}
             label="Observer Active"
           />
+
+          {lastError && (
+            <View style={styles.apiLevelRow}>
+              <Text style={[styles.apiLevelLabel, { color: '#EF4444' }]}>Last Error</Text>
+              <Text style={[styles.apiLevelValue, { color: '#EF4444', fontSize: 11 }]} numberOfLines={2}>
+                {lastError}
+              </Text>
+            </View>
+          )}
+
+          {maxSmsId !== null && maxSmsId >= 0 && (
+            <View style={styles.apiLevelRow}>
+              <Text style={styles.apiLevelLabel}>Max SMS ID (polling)</Text>
+              <Text style={styles.apiLevelValue}>{maxSmsId}</Text>
+            </View>
+          )}
 
           {lastCheck && (
             <Text style={styles.lastCheck}>

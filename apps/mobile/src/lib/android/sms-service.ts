@@ -5,11 +5,15 @@ import {
   addSmsListener,
   isSmsObserverAvailable,
   isObserving,
+  getLastError,
+  pollNewMessages,
+  getMaxSmsId,
   type SmsMessage,
+  type StartObservingResult,
 } from "expo-sms-observer";
 
 // Re-export for debug screen
-export { isSmsObserverAvailable, isObserving };
+export { isSmsObserverAvailable, isObserving, getLastError, pollNewMessages, getMaxSmsId };
 
 /** Detailed permission status for diagnostics */
 export interface SMSPermissionStatus {
@@ -212,12 +216,13 @@ export async function checkSMSPermissions(): Promise<boolean> {
  * Watches content://sms for new rows — captures both traditional SMS
  * and RCS messages (both are written to the SMS content provider).
  *
- * @returns Cleanup function to remove the listener and stop observing
+ * Returns a cleanup function and result metadata including whether
+ * the observer actually started (for fallback to polling).
  */
 export function startSMSListener(
   onMessage: (phoneNumber: string, body: string) => void,
   onError: (error: any) => void
-): (() => void) | undefined {
+): { cleanup: () => void; observerResult: StartObservingResult } | undefined {
   console.log('[SMS Service] startSMSListener called');
   console.log('[SMS Service] SMS Observer module available:', isSmsObserverAvailable());
 
@@ -254,27 +259,37 @@ export function startSMSListener(
     }
 
     // Step 2: Start the native ContentObserver
+    let observerResult: StartObservingResult;
     try {
-      startObserving();
-      console.log('[SMS Service] ContentObserver started successfully');
+      observerResult = startObserving();
+      console.log('[SMS Service] startObserving result:', JSON.stringify(observerResult));
+
+      if (!observerResult.success) {
+        console.warn('[SMS Service] ContentObserver failed to start:', observerResult.error, observerResult.message);
+        // Don't abort — we'll fall back to polling
+      } else {
+        console.log('[SMS Service] ContentObserver started successfully (context: ' + observerResult.contextType + ')');
+      }
     } catch (error) {
       console.error('[SMS Service] Failed to start ContentObserver:', error);
-      subscription.remove();
-      onError(error);
-      return undefined;
+      observerResult = { success: false, error: 'EXCEPTION', message: String(error) };
+      // Don't abort — we'll fall back to polling
     }
 
     console.log('[SMS Service] SMS listener setup complete');
 
-    // Return cleanup function
-    return () => {
-      console.log('[SMS Service] Cleaning up SMS listener');
-      subscription.remove();
-      try {
-        stopObserving();
-      } catch (e) {
-        console.warn('[SMS Service] Error stopping observer:', e);
-      }
+    // Return cleanup function and result metadata
+    return {
+      cleanup: () => {
+        console.log('[SMS Service] Cleaning up SMS listener');
+        subscription.remove();
+        try {
+          stopObserving();
+        } catch (e) {
+          console.warn('[SMS Service] Error stopping observer:', e);
+        }
+      },
+      observerResult,
     };
   } catch (e) {
     console.error('[SMS Service] startSMSListener threw exception:', e);

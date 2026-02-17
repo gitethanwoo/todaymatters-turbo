@@ -1,6 +1,15 @@
 /**
  * React hook to sync incoming SMS messages to Supabase tm.events table.
  * Android only — uses expo-sms-observer ContentObserver to capture both SMS and RCS.
+ *
+ * Architecture:
+ * 1. Primary: ContentObserver on content://sms (real-time, fires on new SMS)
+ * 2. Fallback: Polling on app foreground (reads new SMS since last known ID)
+ *
+ * The polling fallback handles:
+ * - Android 14+ where ContentObserver may not work for non-default SMS apps
+ * - Expo bridgeless mode where reactContext WeakReference is null
+ * - Any other case where the observer silently fails
  */
 
 import { useEffect, useRef } from 'react';
@@ -9,8 +18,15 @@ import { useAuthStore } from '@/stores';
 import {
   startSMSListener,
   getDetailedSMSPermissionStatus,
+  getLastError,
+  pollNewMessages,
+  getMaxSmsId,
+  isObserving,
 } from '@/lib/android/sms-service';
 import { supabase } from '../client';
+
+/** Minimum interval between polls (ms) to avoid hammering */
+const POLL_COOLDOWN_MS = 10_000; // 10 seconds
 
 /**
  * Log debug event to database for production build debugging
@@ -42,18 +58,120 @@ async function logDebugEvent(
  * - Platform is Android
  * - SMS permissions are granted
  *
- * Also re-checks permissions when the app returns to foreground
- * (e.g. after user enables restricted settings in Android Settings).
+ * Uses ContentObserver as primary mechanism with polling fallback
+ * on app foreground for reliability on Android 14+.
  */
 export function useSMSSync() {
   const userId = useAuthStore((s) => s.user?.id);
   const listenerStartedRef = useRef(false);
   const cleanupRef = useRef<(() => void) | null>(null);
+  const lastPollSmsIdRef = useRef<number>(-1);
+  const lastPollTimeRef = useRef<number>(0);
+  const observerWorkingRef = useRef(false);
+  const processedIdsRef = useRef(new Set<number>());
 
   useEffect(() => {
     if (Platform.OS !== 'android' || !userId) return;
 
     console.log('[SMS Sync] Initializing SMS sync for user:', userId);
+
+    /**
+     * Process an SMS message — insert into events table.
+     * Deduplicates by SMS ID to avoid double-processing from both
+     * observer and polling.
+     */
+    async function handleSmsMessage(
+      smsId: number,
+      phoneNumber: string,
+      body: string,
+      source: 'observer' | 'poll'
+    ) {
+      // Deduplicate: skip if we've already processed this SMS ID
+      if (processedIdsRef.current.has(smsId)) {
+        console.log(`[SMS Sync] Skipping duplicate SMS id=${smsId} from ${source}`);
+        return;
+      }
+      processedIdsRef.current.add(smsId);
+
+      // Keep the set from growing unbounded (keep last 200)
+      if (processedIdsRef.current.size > 200) {
+        const arr = Array.from(processedIdsRef.current);
+        processedIdsRef.current = new Set(arr.slice(-100));
+      }
+
+      console.log(`[SMS Sync] Processing SMS id=${smsId} from ${source}: ${phoneNumber}`);
+
+      await logDebugEvent(userId!, 'sms_received', `SMS received via ${source}`, {
+        smsId,
+        phone: phoneNumber,
+        bodyLength: body.length,
+        source,
+        timestamp: new Date().toISOString(),
+      });
+
+      await insertSMSEvent({
+        userId: userId!,
+        phoneNumber,
+        body,
+        timestamp: new Date().toISOString(),
+      });
+    }
+
+    /**
+     * Poll for new SMS messages since last known ID.
+     * Used as fallback when ContentObserver isn't working.
+     */
+    async function pollForNewMessages() {
+      const now = Date.now();
+      if (now - lastPollTimeRef.current < POLL_COOLDOWN_MS) {
+        console.log('[SMS Sync] Poll cooldown — skipping');
+        return;
+      }
+      lastPollTimeRef.current = now;
+
+      try {
+        // Initialize high-water mark on first poll
+        if (lastPollSmsIdRef.current === -1) {
+          lastPollSmsIdRef.current = getMaxSmsId();
+          console.log('[SMS Sync] Poll initialized with maxId:', lastPollSmsIdRef.current);
+
+          await logDebugEvent(userId!, 'poll_init', 'Polling initialized', {
+            maxSmsId: lastPollSmsIdRef.current,
+            timestamp: new Date().toISOString(),
+          });
+          return; // Don't process existing messages on first init
+        }
+
+        const newMessages = pollNewMessages(lastPollSmsIdRef.current);
+        if (newMessages.length > 0) {
+          console.log(`[SMS Sync] Poll found ${newMessages.length} new messages`);
+
+          await logDebugEvent(userId!, 'poll_found', `Poll found ${newMessages.length} new SMS`, {
+            count: newMessages.length,
+            sinceId: lastPollSmsIdRef.current,
+            timestamp: new Date().toISOString(),
+          });
+
+          for (const msg of newMessages) {
+            // Update high-water mark
+            if (msg.id > lastPollSmsIdRef.current) {
+              lastPollSmsIdRef.current = msg.id;
+            }
+
+            // Only process received messages (type 1 = inbox)
+            if (msg.type !== 1) continue;
+
+            await handleSmsMessage(msg.id, msg.address, msg.body, 'poll');
+          }
+        }
+      } catch (error) {
+        console.error('[SMS Sync] Poll error:', error);
+        await logDebugEvent(userId!, 'poll_error', 'Polling failed', {
+          error: String(error),
+          timestamp: new Date().toISOString(),
+        });
+      }
+    }
 
     async function tryStartListener() {
       if (listenerStartedRef.current) return;
@@ -74,7 +192,6 @@ export function useSMSSync() {
         console.log('[SMS Sync] SMS permissions not granted - listener not started');
         if (status.likelyRestricted) {
           console.log('[SMS Sync] Android 13+ restricted settings likely blocking SMS permissions');
-          console.log('[SMS Sync] User must: App Info → ⋮ → Allow restricted settings → Permissions → SMS → Allow');
         }
         return;
       }
@@ -83,22 +200,15 @@ export function useSMSSync() {
       listenerStartedRef.current = true;
 
       try {
-        const cleanup = startSMSListener(
+        const result = startSMSListener(
           async (phoneNumber, body) => {
-            console.log('[SMS Sync] New SMS received from:', phoneNumber);
+            // Observer-sourced messages — we don't have the SMS ID here,
+            // but we can use the high-water mark to deduplicate
+            observerWorkingRef.current = true;
 
-            await logDebugEvent(userId!, 'sms_received', 'SMS message received', {
-              phone: phoneNumber,
-              bodyLength: body.length,
-              timestamp: new Date().toISOString(),
-            });
-
-            await insertSMSEvent({
-              userId: userId!,
-              phoneNumber,
-              body,
-              timestamp: new Date().toISOString(),
-            });
+            // Get the latest ID to use as dedup key
+            const maxId = getMaxSmsId();
+            await handleSmsMessage(maxId, phoneNumber, body, 'observer');
           },
           async (error) => {
             console.error('[SMS Sync] SMS listener error:', error);
@@ -112,16 +222,32 @@ export function useSMSSync() {
           }
         );
 
-        if (cleanup) {
-          cleanupRef.current = cleanup;
+        if (result) {
+          cleanupRef.current = result.cleanup;
+
+          const observerStarted = result.observerResult.success;
+          observerWorkingRef.current = observerStarted;
+
+          console.log('[SMS Sync] SMS listener started. Observer active:', observerStarted);
+
+          await logDebugEvent(userId!, 'listener_start', 'SMS listener started', {
+            observerSuccess: observerStarted,
+            observerError: result.observerResult.error || null,
+            observerMessage: result.observerResult.message || null,
+            contextType: result.observerResult.contextType || null,
+            apiLevel: status.apiLevel,
+            willPoll: !observerStarted,
+            timestamp: new Date().toISOString(),
+          });
+
+          // Initialize polling high-water mark regardless
+          // (we poll as fallback even if observer reports success,
+          //  because observer may silently fail on some devices)
+          if (lastPollSmsIdRef.current === -1) {
+            lastPollSmsIdRef.current = getMaxSmsId();
+            console.log('[SMS Sync] Poll high-water mark initialized:', lastPollSmsIdRef.current);
+          }
         }
-
-        console.log('[SMS Sync] SMS listener started successfully');
-
-        await logDebugEvent(userId!, 'listener_start', 'SMS listener started successfully', {
-          apiLevel: status.apiLevel,
-          timestamp: new Date().toISOString(),
-        });
       } catch (error) {
         console.error('[SMS Sync] Failed to start SMS listener:', error);
         listenerStartedRef.current = false;
@@ -133,7 +259,7 @@ export function useSMSSync() {
       }
     }
 
-    // Log initialization with detailed diagnostics
+    // Log initialization
     void (async () => {
       const status = await getDetailedSMSPermissionStatus();
       await logDebugEvent(userId, 'init', 'SMS sync initializing', {
@@ -149,12 +275,17 @@ export function useSMSSync() {
     // Initial attempt
     void tryStartListener();
 
-    // Re-check when app returns to foreground (user may have just enabled
-    // restricted settings or granted SMS permission in Android Settings)
+    // On app foreground: re-check permissions AND poll for new messages
     function handleAppState(state: AppStateStatus) {
-      if (state === 'active' && !listenerStartedRef.current) {
-        console.log('[SMS Sync] App foregrounded — re-checking SMS permissions');
-        void tryStartListener();
+      if (state === 'active') {
+        if (!listenerStartedRef.current) {
+          console.log('[SMS Sync] App foregrounded — re-checking SMS permissions');
+          void tryStartListener();
+        } else {
+          // Always poll on foreground as belt-and-suspenders
+          console.log('[SMS Sync] App foregrounded — polling for new messages');
+          void pollForNewMessages();
+        }
       }
     }
 
