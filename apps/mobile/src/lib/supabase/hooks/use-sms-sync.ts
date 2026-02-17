@@ -118,6 +118,20 @@ export function useSMSSync() {
     }
 
     /**
+     * Get max SMS ID defensively.
+     *
+     * In stale native builds, getMaxSmsId may be unavailable and return -1.
+     */
+    function getSafeMaxSmsId(reason: string): number | null {
+      const maxId = getMaxSmsId();
+      if (!Number.isFinite(maxId) || maxId < 0) {
+        console.warn(`[SMS Sync] getMaxSmsId unavailable (${reason})`);
+        return null;
+      }
+      return maxId;
+    }
+
+    /**
      * Poll for new SMS messages since last known ID.
      * Used as fallback when ContentObserver isn't working.
      */
@@ -132,7 +146,15 @@ export function useSMSSync() {
       try {
         // Initialize high-water mark on first poll
         if (lastPollSmsIdRef.current === -1) {
-          lastPollSmsIdRef.current = getMaxSmsId();
+          const maxId = getSafeMaxSmsId('poll_init');
+          if (maxId === null) {
+            await logDebugEvent(userId!, 'poll_init_skipped', 'Polling init skipped: getMaxSmsId unavailable', {
+              timestamp: new Date().toISOString(),
+            });
+            return;
+          }
+
+          lastPollSmsIdRef.current = maxId;
           console.log('[SMS Sync] Poll initialized with maxId:', lastPollSmsIdRef.current);
 
           await logDebugEvent(userId!, 'poll_init', 'Polling initialized', {
@@ -206,8 +228,9 @@ export function useSMSSync() {
             // but we can use the high-water mark to deduplicate
             observerWorkingRef.current = true;
 
-            // Get the latest ID to use as dedup key
-            const maxId = getMaxSmsId();
+            // Get the latest ID to use as dedup key.
+            // Fallback to timestamp if native max-id API is unavailable.
+            const maxId = getSafeMaxSmsId('observer_event') ?? Date.now();
             await handleSmsMessage(maxId, phoneNumber, body, 'observer');
           },
           async (error) => {
@@ -244,8 +267,13 @@ export function useSMSSync() {
           // (we poll as fallback even if observer reports success,
           //  because observer may silently fail on some devices)
           if (lastPollSmsIdRef.current === -1) {
-            lastPollSmsIdRef.current = getMaxSmsId();
-            console.log('[SMS Sync] Poll high-water mark initialized:', lastPollSmsIdRef.current);
+            const maxId = getSafeMaxSmsId('listener_start');
+            if (maxId !== null) {
+              lastPollSmsIdRef.current = maxId;
+              console.log('[SMS Sync] Poll high-water mark initialized:', lastPollSmsIdRef.current);
+            } else {
+              console.warn('[SMS Sync] Poll high-water mark not initialized (getMaxSmsId unavailable)');
+            }
           }
         }
       } catch (error) {
