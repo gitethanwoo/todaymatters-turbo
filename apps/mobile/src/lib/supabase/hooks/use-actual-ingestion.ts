@@ -78,6 +78,7 @@ import { getFuzzyLocationLabel, isGooglePlacesAvailable } from "../services/goog
 import {
   generateActivitySegments,
   saveActivitySegmentsWithPlaceLookup,
+  type ActivitySegment,
 } from "../services/activity-segments";
 import { processHourlySummary } from "../services/hourly-summaries";
 
@@ -292,6 +293,36 @@ function screenTimeToDerivedEvents(
       },
     };
   });
+}
+
+/**
+ * Mirror activity segments to tm.events as type 'location_block'.
+ * Non-fatal — failure does not affect the BRAVO pipeline.
+ */
+async function writeSegmentsToEvents(segments: ActivitySegment[]): Promise<void> {
+  if (!segments.length) return;
+  const rows = segments.map((seg) => ({
+    user_id: seg.userId,
+    type: 'location_block' as const,
+    title: seg.placeLabel ?? seg.inferredActivity ?? 'Location',
+    scheduled_start: seg.startedAt.toISOString(),
+    scheduled_end: seg.endedAt.toISOString(),
+    meta: {
+      place_label: seg.placeLabel,
+      place_category: seg.placeCategory,
+      inferred_activity: seg.inferredActivity,
+      latitude: seg.locationLat,
+      longitude: seg.locationLng,
+      confidence_score: seg.activityConfidence,
+      segment_id: seg.id,
+    },
+  }));
+  const { error } = await tmSchema()
+    .from('events')
+    .upsert(rows, { onConflict: 'user_id,type,scheduled_start' });
+  if (error && __DEV__) {
+    console.warn('[BRAVO→Events] Failed to write location blocks to tm.events:', error);
+  }
 }
 
 export async function processActualIngestionWindow(
@@ -750,6 +781,19 @@ export async function processActualIngestionWindow(
         const saved = await saveActivitySegmentsWithPlaceLookup(activitySegments);
         if (__DEV__) {
           console.log(`[ActualIngestion] 🔷 NEW PIPELINE: Saved activity segments: ${saved ? 'success' : 'failed'}`);
+        }
+
+        // Step 2b: Mirror to tm.events for unified chronological view
+        try {
+          await writeSegmentsToEvents(activitySegments);
+          if (__DEV__) {
+            console.log(`[ActualIngestion] 🔷 NEW PIPELINE: Mirrored ${activitySegments.length} segments to tm.events as location_block`);
+          }
+        } catch (mirrorError) {
+          // Non-fatal — don't let mirror failure break the pipeline
+          if (__DEV__) {
+            console.warn('[ActualIngestion] NEW PIPELINE: Failed to mirror segments to tm.events:', mirrorError);
+          }
         }
       }
       

@@ -1011,6 +1011,8 @@ export type Database = {
         | "chat"
         | "calendar_planned"
         | "calendar_actual"
+        | "location_block"
+        | "screen_time_session"
       priority: "low" | "medium" | "high" | "urgent"
       provider:
         | "google"
@@ -1190,6 +1192,8 @@ export const Constants = {
         "chat",
         "calendar_planned",
         "calendar_actual",
+        "location_block",
+        "screen_time_session",
       ],
       priority: ["low", "medium", "high", "urgent"],
       provider: [

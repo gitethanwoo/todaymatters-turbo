@@ -66,6 +66,43 @@ function tmSchema(): any {
   return supabase.schema("tm");
 }
 
+/**
+ * Mirror screen_time_app_sessions rows to tm.events as type 'screen_time_session'.
+ * Non-fatal — failure does not affect the main sync flow.
+ */
+async function mirrorSessionsToEvents(
+  rows: ScreenTimeAppSessionInsert[],
+  platform: ScreenTimePlatform,
+): Promise<void> {
+  if (!rows.length) return;
+  const eventRows = rows.map((s) => ({
+    user_id: s.user_id,
+    type: 'screen_time_session' as const,
+    title: s.display_name ?? s.app_id,
+    scheduled_start: s.started_at,
+    scheduled_end: s.ended_at,
+    meta: {
+      app_id: s.app_id,
+      display_name: s.display_name ?? null,
+      duration_seconds: s.duration_seconds,
+      platform,
+      local_date: s.local_date,
+    },
+  }));
+  try {
+    const { error } = await tmSchema()
+      .from('events')
+      .upsert(eventRows, { onConflict: 'user_id,type,scheduled_start' });
+    if (error && __DEV__) {
+      console.warn('[ScreenTime→Events] Failed to mirror sessions to tm.events:', error);
+    }
+  } catch (err) {
+    if (__DEV__) {
+      console.warn('[ScreenTime→Events] Exception mirroring sessions to tm.events:', err);
+    }
+  }
+}
+
 function toLocalDateIso(value: string): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime()))
@@ -326,6 +363,9 @@ export async function syncIosScreenTimeSummary(
       : [];
   await replaceAppSessions(dailyId, sessionRows);
 
+  // Mirror sessions to tm.events for unified chronological view (non-fatal)
+  await mirrorSessionsToEvents(sessionRows, "ios");
+
   await upsertDataSyncState({
     userId,
     dataset: "screen_time",
@@ -418,6 +458,9 @@ export async function syncAndroidUsageSummary(
     });
   }
   await replaceAppSessions(dailyId, sessionRows);
+
+  // Mirror sessions to tm.events for unified chronological view (non-fatal)
+  await mirrorSessionsToEvents(sessionRows, "android");
 
   // Persist Android hourlyByApp data to screen_time_app_hourly
   const hourlyByApp = summary.hourlyByApp ?? null;
