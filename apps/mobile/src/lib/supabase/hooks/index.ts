@@ -9,4 +9,5 @@ export * from "./use-actual-ingestion";
 export * from "./use-actual-ingestion-scheduler";
 export * from "./use-backfill-scheduler";
 export * from "./use-sms-sync";
+export * from "./use-call-log-sync";
 export * from "./use-backfill-scheduler";

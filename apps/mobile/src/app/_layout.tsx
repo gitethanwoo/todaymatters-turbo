@@ -27,6 +27,7 @@ import {
   useLocationSamplesSync,
   useOnboardingSync,
   useSMSSync,
+  useCallLogSync,
 } from "@/lib/supabase/hooks";
 import { registerIosLocationBackgroundTaskAsync } from "@/lib/ios-location/register";
 import { registerAndroidLocationBackgroundTaskAsync } from "@/lib/android-location/register";
@@ -69,6 +70,8 @@ export default function Layout() {
   
   // Android-only: start SMS listener when authenticated and permissions granted
   useSMSSync();
+  // Android-only: sync phone call logs to tm.events
+  useCallLogSync();
 
   useEffect(() => {
     if (Platform.OS === "android") {
