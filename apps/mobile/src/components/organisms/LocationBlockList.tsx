@@ -237,6 +237,7 @@ export const LocationBlockList = ({
     if (!baseBlocks || baseBlocks.length === 0) {
       console.log('[LocationBlockList] 🔍 No baseBlocks, clearing blocksWithTimeline');
       setBlocksWithTimeline([]);
+      setIsEnriching(false); // Ensure isEnriching is reset if blocks become empty after enrichment was started
       return;
     }
 
@@ -325,6 +326,7 @@ export const LocationBlockList = ({
         setBlocksWithTimeline(enrichedBlocks);
         setIsEnriching(false);
       } catch (err) {
+        if (cancelled) return; // Don't update state if effect has been cleaned up
         console.error("[LocationBlockList] ❌ Timeline build error:", err);
         if (__DEV__) {
           console.warn("[LocationBlockList] Timeline build error:", err);

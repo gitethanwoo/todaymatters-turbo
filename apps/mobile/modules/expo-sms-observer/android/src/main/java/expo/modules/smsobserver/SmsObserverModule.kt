@@ -32,11 +32,11 @@ class SmsObserverModule : Module() {
    * Resolve a stable Android Context.
    *
    * appContext.reactContext is a WeakReference<ReactApplicationContext> that
-   * returns null in Expo SDK 54 bridgeless mode. Fall back to the Application
-   * context which is always alive.
+   * returns null in Expo SDK 54 bridgeless / New Architecture mode. We try
+   * multiple fallbacks in priority order.
    */
   private fun resolveContext(): Context? {
-    // Try reactContext first (classic architecture)
+    // 1. Try reactContext first (classic bridge architecture)
     val ctx: Context? = try {
       appContext.reactContext
     } catch (e: Exception) {
@@ -45,15 +45,28 @@ class SmsObserverModule : Module() {
     }
 
     if (ctx != null) {
-      Log.d(TAG, "Using reactContext")
+      Log.d(TAG, "Using reactContext (${ctx.javaClass.simpleName})")
       return ctx
     }
 
-    // Bridgeless fallback: Application context via the Expo appContext
-    // expo-modules-core exposes appContext.applicationContext on newer SDKs
-    // but the type is android.content.Context? via reflection if needed
+    // 2. Bridgeless fallback: current Activity's applicationContext.
+    //    In New Architecture / bridgeless mode, appContext.currentActivity is
+    //    reliably non-null during normal operation and gives us a stable Context.
+    val activityCtx: Context? = try {
+      appContext.currentActivity?.applicationContext
+    } catch (e: Exception) {
+      Log.w(TAG, "currentActivity?.applicationContext failed: ${e.message}")
+      null
+    }
+
+    if (activityCtx != null) {
+      Log.d(TAG, "Using activity applicationContext (bridgeless fallback)")
+      return activityCtx
+    }
+
+    // 3. Last resort: reflection on AppContext for getApplicationContext()
+    //    (works on some expo-modules-core versions that expose it)
     val appCtx: Context? = try {
-      // In expo-modules-core ≥1.12 (SDK 52+), there's a direct property
       @Suppress("UNCHECKED_CAST")
       val method = appContext.javaClass.getMethod("getApplicationContext")
       method.invoke(appContext) as? Context
@@ -67,7 +80,6 @@ class SmsObserverModule : Module() {
       return appCtx
     }
 
-    // Last resort: try the reactContext's applicationContext if it was just slow
     Log.e(TAG, "No context available — cannot register ContentObserver")
     return null
   }

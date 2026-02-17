@@ -79,9 +79,16 @@ export function pollNewMessages(sinceId: number): SmsMessage[] {
 
 /**
  * Get the current max SMS _id for high-water mark tracking.
+ *
+ * Guards against stale APK builds where the native function may not yet exist.
  */
 export function getMaxSmsId(): number {
   if (!NativeModule) return -1;
+  // Guard: native function may be missing in an APK built before this method was added
+  if (typeof NativeModule.getMaxSmsId !== 'function') {
+    console.warn('[SmsObserver] getMaxSmsId not available in native module (stale APK?) — returning -1');
+    return -1;
+  }
   return NativeModule.getMaxSmsId();
 }
 
