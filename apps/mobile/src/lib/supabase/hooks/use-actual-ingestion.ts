@@ -33,10 +33,9 @@ import {
 import { fetchScreenTimeSessionsForDay } from "../services/evidence-data";
 
 // Location segment generation and sessionization
+// NOTE: generateLocationSegments, segmentsToDerivedEvents, processSegmentsWithCommutes
+// removed — OLD location pipeline disabled. Location blocks now come from BRAVO/CHARLIE.
 import {
-  generateLocationSegments,
-  segmentsToDerivedEvents,
-  processSegmentsWithCommutes,
   sessionizeWindow,
   applySleepDetection,
   applyFuzzyLocationLabels,
@@ -377,44 +376,27 @@ export async function processActualIngestionWindow(
       windowStart,
     );
 
-    // Location segments and derived events (empty if location not available)
-    let locationSegments = locationFallback
-      ? []
-      : generateLocationSegments(
-          locationSamples,
-          userPlaces,
-          windowStart,
-          windowEnd,
-        );
-
-    // Process with commute detection (skip if location not available)
-    if (!locationFallback && locationSegments.length > 0) {
-      locationSegments = processSegmentsWithCommutes(
-        locationSegments,
-        locationSamples,
-        userPlaces,
-        windowStart,
-      );
-    }
-
-    const locationEvents = segmentsToDerivedEvents(locationSegments);
-
-    // DEBUG: Log location events before reconciliation
-    if (__DEV__ && locationEvents.length > 0) {
-      console.log(`[ActualIngestion] Generated ${locationEvents.length} location events:`);
-      for (const evt of locationEvents) {
-        const kind = evt.meta?.kind;
-        const placeLabel = evt.meta?.place_label || 'unknown';
-        const duration = Math.round((evt.scheduledEnd.getTime() - evt.scheduledStart.getTime()) / 60000);
-        console.log(`  - ${kind} @ ${placeLabel}: ${duration} min`);
-      }
-    }
+    // OLD location pipeline (generateLocationSegments → segmentsToDerivedEvents) has been
+    // disabled. Location blocks are now sourced exclusively from the BRAVO/CHARLIE pipeline
+    // (activity_segments → hourly_summaries → location_hourly VIEW) via useLocationBlocksForDay.
+    // The generated location_block events were immediately filtered by isDerivedEvent() at
+    // render time anyway and never displayed to users.
+    //
+    // Kept for reference (do not re-enable without updating render pipeline):
+    // let locationSegments = locationFallback
+    //   ? []
+    //   : generateLocationSegments(locationSamples, userPlaces, windowStart, windowEnd);
+    // if (!locationFallback && locationSegments.length > 0) {
+    //   locationSegments = processSegmentsWithCommutes(locationSegments, locationSamples, userPlaces, windowStart);
+    // }
+    // const locationEvents = segmentsToDerivedEvents(locationSegments);
 
     // Step 4: Run priority-based reconciliation
     const reconciliationOps = computeReconciliationOpsWithPriority(
       existingEvents,
       screenTimeEvents,
-      locationEvents,
+      // Location segments handled by BRAVO/CHARLIE pipeline (activity_segments → location_hourly)
+      [],
       previousWindowEvents,
     );
 
@@ -689,7 +671,7 @@ export async function processActualIngestionWindow(
 
     // Update stats
     stats.screenTimeSessions = screenTimeSessions.length;
-    stats.locationSegments = locationSegments.length;
+    stats.locationSegments = 0; // OLD pipeline disabled; BRAVO/CHARLIE handles location
     stats.locationSkipped = locationFallback;
 
     // Step 6: Lock events in window (retry up to 3 times to prevent data loss)
