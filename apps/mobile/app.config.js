@@ -111,10 +111,10 @@ export default {
     orientation: 'default',
     name: 'mobile',
     slug: 'mobile',
-    version: '1.0.22',
+    version: '1.0.23',
     ios: {
       bundleIdentifier: 'com.todaymatters.mobile',
-      buildNumber: '30',
+      buildNumber: '31',
       supportsTablet: true,
       infoPlist: {
         ITSAppUsesNonExemptEncryption: false,
@@ -133,7 +133,7 @@ export default {
     },
     android: {
       package: 'com.todaymatters.mobile',
-      versionCode: 24,
+      versionCode: 25,
       softwareKeyboardLayoutMode: 'resize',
       permissions: [
         'android.permission.RECORD_AUDIO',
@@ -248,7 +248,7 @@ export default {
       checkAutomatically: 'ON_LOAD',
       fallbackToCacheTimeout: 0,
     },
-    runtimeVersion: '1.0.22',
+    runtimeVersion: '1.0.23',
   },
 };
 

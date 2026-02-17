@@ -180,6 +180,7 @@ export const LocationBlockList = ({
   });
 
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isEnriching, setIsEnriching] = useState(false);
   const [selectedEvent, setSelectedEvent] = useState<TimelineEvent | null>(null);
   const [showDetail, setShowDetail] = useState(false);
   const [blocksWithTimeline, setBlocksWithTimeline] = useState<LocationBlock[]>([]);
@@ -242,6 +243,7 @@ export const LocationBlockList = ({
     // IMMEDIATELY set blocksWithTimeline to baseBlocks (without timeline events)
     // This ensures the UI shows the correct blocks while async enrichment runs
     console.log('[LocationBlockList] 🔍 Initializing blocksWithTimeline with baseBlocks (pre-enrichment)');
+    setIsEnriching(true);
     setBlocksWithTimeline(baseBlocks);
 
     let cancelled = false;
@@ -321,11 +323,13 @@ export const LocationBlockList = ({
         });
         
         setBlocksWithTimeline(enrichedBlocks);
+        setIsEnriching(false);
       } catch (err) {
         console.error("[LocationBlockList] ❌ Timeline build error:", err);
         if (__DEV__) {
           console.warn("[LocationBlockList] Timeline build error:", err);
         }
+        setIsEnriching(false);
       }
     };
 
@@ -560,9 +564,10 @@ export const LocationBlockList = ({
   }, [blocksWithTimeline, userLabels, dirtyLocationIds]);
 
   // When filtering to "scheduled" only, hide blocks with no matching events
+  // Guard: during async enrichment, skip filtering to prevent flash of empty content
   const displayBlocks = useMemo(() => {
     let result: LocationBlock[];
-    if (filter === "both") {
+    if (filter === "both" || isEnriching) {
       result = blocksWithUserLabels;
     } else {
       result = blocksWithUserLabels.filter((b) => {
@@ -579,7 +584,7 @@ export const LocationBlockList = ({
     }
     
     return result;
-  }, [blocksWithUserLabels, filter, applyFilter]);
+  }, [blocksWithUserLabels, filter, applyFilter, isEnriching]);
 
   // List header
   const renderListHeader = () => {

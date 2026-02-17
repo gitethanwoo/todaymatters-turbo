@@ -22,6 +22,7 @@ import { DemoOverlay } from "@/components/organisms";
 import { verifyAuthAndData } from "@/lib/supabase/services";
 import {
   useActualIngestionScheduler,
+  useBackfillScheduler,
   useInsightsSync,
   useLocationSamplesSync,
   useOnboardingSync,
@@ -64,6 +65,7 @@ export default function Layout() {
   useLocationSamplesSync();
   useInsightsSync();
   useActualIngestionScheduler();
+  useBackfillScheduler();
   
   // Android-only: start SMS listener when authenticated and permissions granted
   useSMSSync();

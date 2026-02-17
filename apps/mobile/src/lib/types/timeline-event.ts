@@ -80,13 +80,14 @@ export const LOCATION_COLORS: Record<string, LocationBannerColors> = {
  * Core Value colors (matching the 6 main values).
  * These take precedence over location-based colors when valueLabel is set.
  */
+// Canonical Core Value colors — must match onboarding (CoreValuesTemplate) and calendar (location-blocks-to-events)
 export const CORE_VALUE_COLORS: Record<string, LocationBannerColors> = {
-  faith: { bg: "#8B5CF6", text: "#FFFFFF" },        // Purple - spiritual
-  family: { bg: "#EC4899", text: "#FFFFFF" },       // Pink - love/relationships
-  health: { bg: "#22C55E", text: "#FFFFFF" },       // Green - vitality
-  work: { bg: "#3B82F6", text: "#FFFFFF" },         // Blue - professional
-  "personal-growth": { bg: "#F59E0B", text: "#FFFFFF" }, // Amber - growth/learning
-  finances: { bg: "#14B8A6", text: "#FFFFFF" },     // Teal - money/stability
+  faith: { bg: "#F33C83", text: "#FFFFFF" },             // Pink
+  family: { bg: "#F59E0B", text: "#FFFFFF" },            // Amber
+  health: { bg: "#F95C2E", text: "#FFFFFF" },            // Orange
+  work: { bg: "#1FA56E", text: "#FFFFFF" },              // Green
+  "personal-growth": { bg: "#8B5CF6", text: "#FFFFFF" }, // Purple
+  finances: { bg: "#10B981", text: "#FFFFFF" },          // Teal
 };
 
 // ============================================================================

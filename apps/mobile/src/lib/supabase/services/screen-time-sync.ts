@@ -173,12 +173,13 @@ async function replaceAppDaily(
   screenTimeDailyId: string,
   rows: ScreenTimeAppDailyInsert[],
 ): Promise<void> {
+  // Skip delete when replacement data is empty to avoid wiping existing records
+  if (rows.length === 0) return;
   const { error: deleteError } = await tmSchema()
     .from("screen_time_app_daily")
     .delete()
     .eq("screen_time_daily_id", screenTimeDailyId);
   if (deleteError) throw handleSupabaseError(deleteError);
-  if (rows.length === 0) return;
   const { error } = await tmSchema().from("screen_time_app_daily").insert(rows);
   if (error) throw handleSupabaseError(error);
 }
@@ -187,12 +188,13 @@ async function replaceAppHourly(
   screenTimeDailyId: string,
   rows: ScreenTimeAppHourlyInsert[],
 ): Promise<void> {
+  // Skip delete when replacement data is empty to avoid wiping existing records
+  if (rows.length === 0) return;
   const { error: deleteError } = await tmSchema()
     .from("screen_time_app_hourly")
     .delete()
     .eq("screen_time_daily_id", screenTimeDailyId);
   if (deleteError) throw handleSupabaseError(deleteError);
-  if (rows.length === 0) return;
   const { error } = await tmSchema()
     .from("screen_time_app_hourly")
     .insert(rows);
@@ -203,12 +205,13 @@ async function replaceAppSessions(
   screenTimeDailyId: string,
   rows: ScreenTimeAppSessionInsert[],
 ): Promise<void> {
+  // Skip delete when replacement data is empty to avoid wiping existing records
+  if (rows.length === 0) return;
   const { error: deleteError } = await tmSchema()
     .from("screen_time_app_sessions")
     .delete()
     .eq("screen_time_daily_id", screenTimeDailyId);
   if (deleteError) throw handleSupabaseError(deleteError);
-  if (rows.length === 0) return;
   const { error } = await tmSchema()
     .from("screen_time_app_sessions")
     .insert(rows);

@@ -692,13 +692,17 @@ export async function processActualIngestionWindow(
     stats.locationSegments = locationSegments.length;
     stats.locationSkipped = locationFallback;
 
-    // Step 6: Lock events in window
-    try {
-      await lockEventsInWindow(userId, windowStart, windowEnd);
-    } catch (error) {
-      // Non-fatal - continue
-      if (__DEV__) {
-        console.warn("[ActualIngestion] Failed to lock events:", error);
+    // Step 6: Lock events in window (retry up to 3 times to prevent data loss)
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        await lockEventsInWindow(userId, windowStart, windowEnd);
+        break;
+      } catch (error) {
+        if (attempt < 3) {
+          await new Promise((r) => setTimeout(r, 500 * attempt));
+        } else {
+          console.warn("[ActualIngestion] Failed to lock events after 3 attempts:", error);
+        }
       }
     }
 
@@ -711,17 +715,22 @@ export async function processActualIngestionWindow(
       locationSegments: stats.locationSegments,
     };
 
-    try {
-      await lockWindow({
-        userId,
-        windowStart,
-        windowEnd,
-        stats: lockStats,
-      });
-    } catch (error) {
-      // Non-fatal - window lock failure doesn't invalidate processing
-      if (__DEV__) {
-        console.warn("[ActualIngestion] Failed to lock window:", error);
+    // Retry window lock up to 3 times to prevent re-processing and data loss
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        await lockWindow({
+          userId,
+          windowStart,
+          windowEnd,
+          stats: lockStats,
+        });
+        break;
+      } catch (error) {
+        if (attempt < 3) {
+          await new Promise((r) => setTimeout(r, 500 * attempt));
+        } else {
+          console.warn("[ActualIngestion] Failed to lock window after 3 attempts:", error);
+        }
       }
     }
 
