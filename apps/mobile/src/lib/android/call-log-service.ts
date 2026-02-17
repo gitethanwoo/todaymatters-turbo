@@ -1,5 +1,31 @@
 import { Platform, Linking, Alert, PermissionsAndroid } from "react-native";
-import CallLogs from "react-native-call-log";
+
+/**
+ * Lazily resolve react-native-call-log at call time.
+ *
+ * Why lazy?
+ * - Avoid import-time crashes on non-Android platforms.
+ * - Gracefully handle stale dev clients/native builds where module shape differs.
+ */
+function getCallLogsModule(): { load: (limit: number) => Promise<any[]> } | null {
+  if (Platform.OS !== 'android') return null;
+
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const mod = require('react-native-call-log');
+    const callLogs = mod?.default ?? mod;
+
+    if (!callLogs || typeof callLogs.load !== 'function') {
+      console.warn('🔴 [Call Log Service] react-native-call-log.load is unavailable');
+      return null;
+    }
+
+    return callLogs;
+  } catch (error) {
+    console.error('🔴 [Call Log Service] Failed to load react-native-call-log:', error);
+    return null;
+  }
+}
 
 /**
  * Open Android Settings for TodayMatters app
@@ -143,11 +169,17 @@ export async function fetchRecentCallLogs(limit: number = 100): Promise<CallLogE
       return [];
     }
 
-    const callLogs = await CallLogs.load(limit);
+    const callLogsModule = getCallLogsModule();
+    if (!callLogsModule) {
+      console.log('🔴 [Call Log Service] Call log native module unavailable, returning empty array');
+      return [];
+    }
+
+    const callLogs = await callLogsModule.load(limit);
     console.log(`✅ [Call Log Service] Fetched ${callLogs.length} call logs`);
     
     return callLogs.map((log: any) => ({
-      timestamp: log.timestamp,
+      timestamp: Number(log.timestamp),
       name: log.name,
       phoneNumber: log.phoneNumber,
       type: log.type as 'INCOMING' | 'OUTGOING' | 'MISSED',
@@ -185,14 +217,20 @@ export async function fetchCallLogsSince(
       return [];
     }
 
+    const callLogsModule = getCallLogsModule();
+    if (!callLogsModule) {
+      console.log('🔴 [Call Log Service] Call log native module unavailable, returning empty array');
+      return [];
+    }
+
     // Fetch recent logs and filter by timestamp
-    const allLogs = await CallLogs.load(limit);
-    const filteredLogs = allLogs.filter((log: any) => log.timestamp >= sinceTimestamp);
+    const allLogs = await callLogsModule.load(limit);
+    const filteredLogs = allLogs.filter((log: any) => Number(log.timestamp) >= sinceTimestamp);
     
     console.log(`✅ [Call Log Service] Fetched ${filteredLogs.length} call logs since ${new Date(sinceTimestamp).toISOString()}`);
     
     return filteredLogs.map((log: any) => ({
-      timestamp: log.timestamp,
+      timestamp: Number(log.timestamp),
       name: log.name,
       phoneNumber: log.phoneNumber,
       type: log.type as 'INCOMING' | 'OUTGOING' | 'MISSED',

@@ -50,21 +50,27 @@ export function isSmsObserverAvailable(): boolean {
 
 export function startObserving(): StartObservingResult {
   if (!NativeModule) return { success: false, error: "MODULE_NOT_AVAILABLE" };
+  if (typeof NativeModule.startObserving !== "function") {
+    return { success: false, error: "FUNCTION_NOT_AVAILABLE", message: "startObserving missing on native module" };
+  }
   return NativeModule.startObserving();
 }
 
 export function stopObserving(): void {
   if (!NativeModule) return;
+  if (typeof NativeModule.stopObserving !== "function") return;
   NativeModule.stopObserving();
 }
 
 export function isObserving(): boolean {
   if (!NativeModule) return false;
+  if (typeof NativeModule.isObserving !== "function") return false;
   return NativeModule.isObserving();
 }
 
 export function getLastError(): string | null {
   if (!NativeModule) return "MODULE_NOT_AVAILABLE";
+  if (typeof NativeModule.getLastError !== "function") return "FUNCTION_NOT_AVAILABLE";
   return NativeModule.getLastError();
 }
 
@@ -74,6 +80,7 @@ export function getLastError(): string | null {
  */
 export function pollNewMessages(sinceId: number): SmsMessage[] {
   if (!NativeModule) return [];
+  if (typeof NativeModule.pollNewMessages !== "function") return [];
   return NativeModule.pollNewMessages(sinceId);
 }
 
