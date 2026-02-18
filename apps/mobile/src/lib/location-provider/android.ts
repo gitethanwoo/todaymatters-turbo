@@ -158,10 +158,12 @@ async function ensureTransistorReadyAsync(
   try {
     const config: any = {
       reset: false,
+      heartbeatInterval: 300,  // Fire heartbeat every 5 min while stationary
       geolocation: {
         desiredAccuracy: BG.DesiredAccuracy?.Medium ?? 10,
         distanceFilter: 50,
         stopTimeout: 5,
+        stationaryRadius: 25,  // Wake from stationary when user moves 25m
       },
       app: {
         stopOnTerminate: false,
@@ -318,6 +320,43 @@ export async function startAndroidBackgroundLocationWithProviderAsync(): Promise
         lastTransistorActivity = summarizeActivity((event ?? {}) as { activity?: unknown; confidence?: unknown });
       });
     }
+
+    // Heartbeat — fires every 5 min while stationary, captures current position
+    BG.onHeartbeat(async () => {
+      const userId = useAuthStore.getState().user?.id ?? null;
+      if (!userId) return;
+      try {
+        const location = await BG.getCurrentPosition({
+          timeout: 20,
+          persist: false,
+          samples: 1,
+          desiredAccuracy: BG.DesiredAccuracy?.Medium ?? 10,
+          maximumAge: 30_000,
+        }) as Location;
+        const sample = toSample(location, { collected_via: 'transistor_foreground_poll' });
+        if (!sample) return;
+        lastTransistorSampleAt = sample.recorded_at;
+        console.log('📍 [transistor] ❤️ Heartbeat sample captured:', sample.recorded_at);
+        void enqueueAndroidLocationSamplesForUserAsync(userId, [sample]);
+      } catch (e) {
+        console.warn('📍 [transistor] Heartbeat getCurrentPosition failed:', e instanceof Error ? e.message : String(e));
+      }
+    });
+
+    // Motion change — fires when user starts/stops moving. Capture immediate sample on stop.
+    BG.onMotionChange(async (event: { isMoving: boolean; location: Location }) => {
+      console.log('📍 [transistor] Motion change:', event.isMoving ? 'moving' : 'stationary');
+      if (!event.isMoving && event.location) {
+        // Just became stationary — capture arrival sample immediately for place detection
+        const userId = useAuthStore.getState().user?.id ?? null;
+        if (!userId) return;
+        const sample = toSample(event.location, { collected_via: 'transistor_event' });
+        if (!sample) return;
+        lastTransistorSampleAt = sample.recorded_at;
+        console.log('📍 [transistor] 🛑 Stationary arrival sample captured:', sample.recorded_at);
+        void enqueueAndroidLocationSamplesForUserAsync(userId, [sample]);
+      }
+    });
 
     const state = await BG.getState();
     console.log("📍 [transistor] State:", JSON.stringify({ enabled: state.enabled, isMoving: state.isMoving, trackingMode: state.trackingMode }));
